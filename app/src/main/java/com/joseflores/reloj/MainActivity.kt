@@ -490,7 +490,7 @@ fun PantallaAjustes(
         Fila("Volver", modificador = Modifier.testTag("boton_volver"), alTocar = alVolver)
         Spacer(Modifier.height(12.dp))
         Text(
-            text = "Tictac 0.4.1",
+            text = "Tictac 0.4.2",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(bottom = 16.dp)
@@ -595,7 +595,7 @@ fun PantallaOpciones(
             TipoOpcion.INTERVALO ->
                 listOf(5, 10, 15, 20, 30, 45, 60).map { it.toString() to textoIntervalo(it) }
             TipoOpcion.SILENCIO_DESDE, TipoOpcion.SILENCIO_HASTA -> emptyList()
-            TipoOpcion.SONIDO -> Sonidos.opciones()
+            TipoOpcion.SONIDO -> emptyList()
             TipoOpcion.MOTOR -> listOf("" to "El del sistema") + Lector.motores(contexto)
             TipoOpcion.VOZ -> {
                 val lista = Lector.voces(contexto, ajustes.motor)
@@ -616,12 +616,7 @@ fun PantallaOpciones(
             }
             TipoOpcion.SILENCIO_DESDE, TipoOpcion.SILENCIO_HASTA -> Unit
             TipoOpcion.MOTOR -> Unit
-            TipoOpcion.SONIDO -> {
-                // Se queda en esta pantalla para poder probar los sonidos uno
-                // tras otro. El archivo propio se elige con las dos filas que
-                // hay aquí abajo, sin salir de esta pantalla.
-                alCambiar(ajustes.copy(sonido = valor))
-            }
+            TipoOpcion.SONIDO -> Unit
             TipoOpcion.VOZ -> {
                 alCambiar(ajustes.copy(voz = valor))
                 alVolver()
@@ -703,72 +698,42 @@ fun PantallaOpciones(
                 },
                 alCancelar = alVolver
             )
-        } else {
-
-        if (avisoVoces.isNotEmpty()) {
-            Text(
-                text = avisoVoces,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(bottom = 8.dp)
-            )
-        }
-
-        if (cargando) {
-            Text(
-                text = "Cargando…",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.padding(vertical = 16.dp)
-            )
-        } else if (opciones.isEmpty()) {
-            Text(
-                text = "No hay nada que elegir aquí.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.padding(vertical = 16.dp)
+        } else if (tipo == TipoOpcion.SONIDO) {
+            OpcionesDeSonido(
+                ajustes = ajustes,
+                alCambiar = alCambiar,
+                alElegirArchivo = { runCatching { selector.launch(arrayOf("audio/*")) } },
+                alElegirDelSistema = {
+                    runCatching { sonidoDelSistema.launch(intencionSonidoDelSistema()) }
+                }
             )
         } else {
-            Column(verticalArrangement = Arrangement.Top) {
-                for (opcion in opciones) {
-                    if (tipo == TipoOpcion.SONIDO) {
-                        // El botón de escuchar solo tiene sentido si hay algo que
-                        // suene: nunca en "Sin sonido", y en el archivo propio solo
-                        // cuando ya hay un archivo elegido. En esa fila va también el
-                        // nombre del archivo, para confirmar que es el que quería.
-                        val sePuedeEscuchar = opcion.first != Sonidos.NINGUNO &&
-                            (opcion.first != Sonidos.ARCHIVO || ajustes.sonidoArchivo.isNotBlank())
-                        val etiquetaOpcion = if (
-                            opcion.first == Sonidos.ARCHIVO && ajustes.sonidoArchivo.isNotBlank()
-                        ) {
-                            opcion.second + ": " + nombreArchivo(ajustes.sonidoArchivo)
-                        } else {
-                            opcion.second
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Opcion(
-                                texto = etiquetaOpcion,
-                                seleccionada = opcion.first == seleccionada,
-                                modificador = Modifier.weight(1f),
-                                alTocar = { elegir(opcion.first) }
-                            )
-                            if (sePuedeEscuchar) {
-                                TextButton(
-                                    onClick = {
-                                        Sonidos.reproducir(contexto, opcion.first, ajustes.sonidoArchivo)
-                                    },
-                                    modifier = Modifier.semantics {
-                                        contentDescription = "Reproducir " + etiquetaOpcion
-                                    }
-                                ) {
-                                    Text("Reproducir")
-                                }
-                            }
-                        }
-                    } else {
+            if (avisoVoces.isNotEmpty()) {
+                Text(
+                    text = avisoVoces,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+            }
+
+            if (cargando) {
+                Text(
+                    text = "Cargando…",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(vertical = 16.dp)
+                )
+            } else if (opciones.isEmpty()) {
+                Text(
+                    text = "No hay nada que elegir aquí.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(vertical = 16.dp)
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.Top) {
+                    for (opcion in opciones) {
                         Opcion(
                             texto = opcion.second,
                             seleccionada = opcion.first == seleccionada,
@@ -785,34 +750,8 @@ fun PantallaOpciones(
             }
         }
 
-        if (tipo == TipoOpcion.SONIDO) {
-            // Los avisos van antes de las filas de elegir, en el orden en que se
-            // leen: primero qué hay y qué límite tiene, después la acción.
-            if (ajustes.sonidoArchivo.isBlank()) {
-                Text(
-                    text = "No hay archivo elegido todavía.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(top = 12.dp)
-                )
-            }
-            Text(
-                text = "Los sonidos propios se reproducen hasta 3 segundos.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
-            )
-            Fila("Elegir archivo del teléfono") {
-                runCatching { selector.launch(arrayOf("audio/*")) }
-            }
-            Fila("Elegir un sonido del sistema") {
-                runCatching { sonidoDelSistema.launch(intencionSonidoDelSistema()) }
-            }
-        }
-
         Spacer(Modifier.height(24.dp))
         Fila("Volver", alTocar = alVolver)
-        }
     }
 
     if (motorAviso.isNotBlank()) {
@@ -842,6 +781,98 @@ fun PantallaOpciones(
             }
         )
     }
+}
+
+/**
+ * Las opciones del sonido previo, en el orden en que se leen.
+ *
+ * Los sonidos incluidos se eligen como cualquier otra opción. Elegir un archivo
+ * por cualquiera de las dos vías lo deja elegido al momento, sin marcar nada
+ * aparte: aparece como una fila con su nombre y su botón, ya marcada, y se
+ * queda ahí por si vuelve a ella después de probar otro sonido. "Sin sonido"
+ * va al final y no se escucha, porque no hay nada que escuchar.
+ */
+@Composable
+fun OpcionesDeSonido(
+    ajustes: Ajustes,
+    alCambiar: (Ajustes) -> Unit,
+    alElegirArchivo: () -> Unit,
+    alElegirDelSistema: () -> Unit
+) {
+    val contexto = LocalContext.current
+    val incluidos = Sonidos.opciones().filter {
+        it.first != Sonidos.ARCHIVO && it.first != Sonidos.NINGUNO
+    }
+
+    for (opcion in incluidos) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Opcion(
+                texto = opcion.second,
+                seleccionada = ajustes.sonido == opcion.first,
+                modificador = Modifier.weight(1f),
+                alTocar = { alCambiar(ajustes.copy(sonido = opcion.first)) }
+            )
+            TextButton(
+                onClick = { Sonidos.reproducir(contexto, opcion.first, ajustes.sonidoArchivo) },
+                modifier = Modifier.semantics {
+                    contentDescription = "Reproducir " + opcion.second
+                }
+            ) {
+                Text("Reproducir")
+            }
+        }
+    }
+
+    // Los avisos van antes de las filas de elegir, en el orden en que se leen:
+    // primero qué hay y qué límite tiene, después la acción.
+    if (ajustes.sonidoArchivo.isBlank()) {
+        Text(
+            text = "No hay archivo elegido todavía.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(top = 12.dp)
+        )
+    }
+    Text(
+        text = "Los sonidos propios se reproducen hasta 3 segundos.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+    )
+
+    Fila("Elegir un sonido del teléfono") { alElegirArchivo() }
+    Fila("Elegir un sonido del sistema") { alElegirDelSistema() }
+
+    if (ajustes.sonidoArchivo.isNotBlank()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Opcion(
+                texto = "Archivo propio: " + nombreArchivo(ajustes.sonidoArchivo),
+                seleccionada = ajustes.sonido == Sonidos.ARCHIVO,
+                modificador = Modifier.weight(1f),
+                alTocar = { alCambiar(ajustes.copy(sonido = Sonidos.ARCHIVO)) }
+            )
+            TextButton(
+                onClick = { Sonidos.reproducir(contexto, Sonidos.ARCHIVO, ajustes.sonidoArchivo) },
+                modifier = Modifier.semantics {
+                    contentDescription = "Reproducir el archivo elegido"
+                }
+            ) {
+                Text("Reproducir")
+            }
+        }
+    }
+
+    Opcion(
+        texto = Sonidos.etiqueta(Sonidos.NINGUNO),
+        seleccionada = ajustes.sonido == Sonidos.NINGUNO,
+        alTocar = { alCambiar(ajustes.copy(sonido = Sonidos.NINGUNO)) }
+    )
 }
 
 /**
