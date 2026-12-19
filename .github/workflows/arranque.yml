@@ -30,12 +30,19 @@ jobs:
           base64 -d /tmp/proyecto.b64 > /tmp/proyecto.tgz
           tar xzf /tmp/proyecto.tgz -C .
           rm -rf arranque
+          # Los archivos de .github/workflows no se pueden subir con el token del
+          # propio GitHub (pide un permiso que ese token no tiene). Se dejan
+          # exactamente como estan y se suben a mano desde el navegador.
+          rm -rf .github/workflows
+          git checkout -- .github/workflows
+          find . -path ./.git -prune -o -type f -print0 | xargs -0 chmod 644
           ls -la
 
       - name: Guardar en el repositorio
         run: |
           git config user.name "Tictac"
           git config user.email "tictac@users.noreply.github.com"
+          git config core.fileMode false
           git add -A
           git commit -m "Tictac 0.1.0: primera version"
           git push
