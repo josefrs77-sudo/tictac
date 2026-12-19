@@ -43,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +63,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -105,6 +107,7 @@ enum class TipoOpcion {
     SILENCIO_DESDE,
     SILENCIO_HASTA,
     SONIDO,
+    MOTOR,
     VOZ,
     VELOCIDAD,
     TONO
@@ -381,6 +384,13 @@ fun PantallaAjustes(
     var sinLimiteBateria by remember { mutableStateOf(laBateriaNoLimita(contexto)) }
     var abrirBateria by remember { mutableStateOf(false) }
 
+    val motores = remember(ajustes.motor) { Lector.motores(contexto) }
+    val nombreMotor = if (ajustes.motor.isBlank()) {
+        "el del sistema"
+    } else {
+        motores.firstOrNull { it.first == ajustes.motor }?.second ?: ajustes.motor
+    }
+
     LaunchedEffect(Unit) {
         while (true) {
             sinLimiteBateria = laBateriaNoLimita(contexto)
@@ -445,6 +455,7 @@ fun PantallaAjustes(
                 .padding(top = 20.dp)
                 .semantics { heading() }
         )
+        Fila("Motor de voz: " + nombreMotor) { alAbrirOpciones(TipoOpcion.MOTOR) }
         Fila("Voz: " + if (ajustes.voz.isBlank()) "la del motor" else ajustes.voz) {
             alAbrirOpciones(TipoOpcion.VOZ)
         }
@@ -460,7 +471,7 @@ fun PantallaAjustes(
             )
         }
         Fila("Restablecer voz") {
-            alCambiar(ajustes.copy(voz = "", velocidad = 50, tono = 50))
+            alCambiar(ajustes.copy(motor = "", voz = "", velocidad = 50, tono = 50))
         }
 
         Text(
@@ -571,6 +582,7 @@ fun PantallaOpciones(
         TipoOpcion.INTERVALO -> ajustes.intervalo.toString()
         TipoOpcion.SILENCIO_DESDE, TipoOpcion.SILENCIO_HASTA -> ""
         TipoOpcion.SONIDO -> ajustes.sonido
+        TipoOpcion.MOTOR -> ajustes.motor
         TipoOpcion.VOZ -> ajustes.voz
         TipoOpcion.VELOCIDAD -> ajustes.velocidad.toString()
         TipoOpcion.TONO -> ajustes.tono.toString()
@@ -584,8 +596,9 @@ fun PantallaOpciones(
                 listOf(5, 10, 15, 20, 30, 45, 60).map { it.toString() to textoIntervalo(it) }
             TipoOpcion.SILENCIO_DESDE, TipoOpcion.SILENCIO_HASTA -> emptyList()
             TipoOpcion.SONIDO -> Sonidos.opciones()
+            TipoOpcion.MOTOR -> listOf("" to "El del sistema") + Lector.motores(contexto)
             TipoOpcion.VOZ -> {
-                val lista = Lector.voces(contexto)
+                val lista = Lector.voces(contexto, ajustes.motor)
                 avisoVoces = textoDeVoces(lista)
                 listOf("" to "La del motor") + lista.voces
             }
@@ -602,6 +615,7 @@ fun PantallaOpciones(
                 alVolver()
             }
             TipoOpcion.SILENCIO_DESDE, TipoOpcion.SILENCIO_HASTA -> Unit
+            TipoOpcion.MOTOR -> Unit
             TipoOpcion.SONIDO -> {
                 // Se queda en esta pantalla para poder probar los sonidos uno
                 // tras otro. El archivo propio se elige con las dos filas que
@@ -623,6 +637,34 @@ fun PantallaOpciones(
         }
     }
 
+    val alcance = rememberCoroutineScope()
+    var probando by remember { mutableStateOf(false) }
+    var motorAviso by remember { mutableStateOf("") }
+
+    /**
+     * Antes de dar por bueno un motor se le pregunta al teléfono con cuál
+     * contestó. Si contestó otro (en Samsung pasa con el de Samsung), se avisa
+     * y el usuario decide si sigue igual o vuelve.
+     */
+    fun pedirMotor(valor: String) {
+        if (valor.isBlank()) {
+            alCambiar(ajustes.copy(motor = "", voz = ""))
+            alVolver()
+            return
+        }
+        probando = true
+        alcance.launch {
+            val real = Lector.motorQueResponde(contexto, valor)
+            probando = false
+            if (real != null && real != valor) {
+                motorAviso = valor
+            } else {
+                alCambiar(ajustes.copy(motor = valor, voz = ""))
+                alVolver()
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -636,6 +678,15 @@ fun PantallaOpciones(
             modifier = Modifier.semantics { heading() }
         )
         Spacer(Modifier.height(8.dp))
+
+        if (probando) {
+            Text(
+                text = "Comprobando el motor…",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(vertical = 8.dp)
+            )
+        }
 
         if (tipo == TipoOpcion.SILENCIO_DESDE || tipo == TipoOpcion.SILENCIO_HASTA) {
             FormularioHora(
@@ -706,7 +757,13 @@ fun PantallaOpciones(
                         Opcion(
                             texto = opcion.second,
                             seleccionada = opcion.first == seleccionada,
-                            alTocar = { elegir(opcion.first) }
+                            alTocar = {
+                                if (tipo == TipoOpcion.MOTOR) {
+                                    pedirMotor(opcion.first)
+                                } else {
+                                    elegir(opcion.first)
+                                }
+                            }
                         )
                     }
                 }
@@ -737,6 +794,34 @@ fun PantallaOpciones(
         Spacer(Modifier.height(24.dp))
         Fila("Volver", alTocar = alVolver)
         }
+    }
+
+    if (motorAviso.isNotBlank()) {
+        AlertDialog(
+            onDismissRequest = { motorAviso = "" },
+            title = { Text("Motor de voz") },
+            text = {
+                Text(
+                    "El teléfono no deja que otras apps usen las voces de " + nombreDeMotor(motorAviso) +
+                        ". Si continúa, Tictac usará las voces de Google."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val elegido = motorAviso
+                    motorAviso = ""
+                    alCambiar(ajustes.copy(motor = elegido, voz = ""))
+                    alVolver()
+                }) {
+                    Text("Continuar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { motorAviso = "" }) {
+                    Text("Volver")
+                }
+            }
+        )
     }
 }
 
@@ -885,6 +970,7 @@ fun tituloDe(tipo: TipoOpcion): String = when (tipo) {
     TipoOpcion.SILENCIO_DESDE -> "Silencio desde"
     TipoOpcion.SILENCIO_HASTA -> "Silencio hasta"
     TipoOpcion.SONIDO -> "Sonido previo"
+    TipoOpcion.MOTOR -> "Motor de voz"
     TipoOpcion.VOZ -> "Voz"
     TipoOpcion.VELOCIDAD -> "Velocidad"
     TipoOpcion.TONO -> "Tono"
@@ -896,12 +982,14 @@ fun tituloDe(tipo: TipoOpcion): String = when (tipo) {
  * desde otras apps, así que responde el de Google.
  */
 fun textoDeVoces(lista: ListaDeVoces): String {
-    val lineas = mutableListOf(
-        "Tu teléfono no deja que otras apps usen las voces de Samsung. Tictac usa las voces de Google."
-    )
-    val motor = lista.motor
-    if (motor != null && motor.isNotBlank() && motor != "com.google.android.tts") {
-        lineas.add("El motor que responde es: " + nombreDeMotor(motor))
+    val lineas = mutableListOf<String>()
+    val real = lista.motorReal
+    if (real == null || real == Lector.MOTOR_DE_GOOGLE) {
+        lineas.add(
+            "Tu teléfono no deja que otras apps usen las voces de Samsung. Tictac usa las voces de Google."
+        )
+    } else if (lista.motorPedido.isNotBlank() && real != lista.motorPedido) {
+        lineas.add("El motor que responde es: " + nombreDeMotor(real) + ".")
     }
     if (!lista.tieneVoces) {
         lineas.add("Este motor no ofrece voces para elegir.")
