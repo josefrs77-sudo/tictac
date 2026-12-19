@@ -3,6 +3,7 @@ package com.joseflores.reloj
 import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -492,6 +493,19 @@ fun PantallaOpciones(
         }
     }
 
+    val sonidoDelSistema = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { resultado ->
+        if (resultado.resultCode == android.app.Activity.RESULT_OK) {
+            @Suppress("DEPRECATION")
+            val elegido = resultado.data
+                ?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI) as? Uri
+            if (elegido != null) {
+                alCambiar(ajustes.copy(sonido = Sonidos.ARCHIVO, sonidoArchivo = elegido.toString()))
+            }
+        }
+    }
+
     val seleccionada = when (tipo) {
         TipoOpcion.INTERVALO -> ajustes.intervalo.toString()
         TipoOpcion.SILENCIO_DESDE -> minutosDe(ajustes.silencioDesde).toString()
@@ -535,13 +549,9 @@ fun PantallaOpciones(
             }
             TipoOpcion.SONIDO -> {
                 // Se queda en esta pantalla para poder probar los sonidos uno
-                // tras otro. El archivo propio abre el selector aquí mismo.
-                if (valor == Sonidos.ARCHIVO) {
-                    alCambiar(ajustes.copy(sonido = Sonidos.ARCHIVO))
-                    selector.launch(arrayOf("audio/*"))
-                } else {
-                    alCambiar(ajustes.copy(sonido = valor))
-                }
+                // tras otro. El archivo propio se elige con las dos filas que
+                // hay aquí abajo, sin salir de esta pantalla.
+                alCambiar(ajustes.copy(sonido = valor))
             }
             TipoOpcion.MOTOR -> {
                 alCambiar(ajustes.copy(motor = valor, voz = ""))
@@ -626,9 +636,16 @@ fun PantallaOpciones(
             }
         }
 
-        if (tipo == TipoOpcion.SONIDO && ajustes.sonido == Sonidos.ARCHIVO) {
+        if (tipo == TipoOpcion.SONIDO) {
+            Fila("Elegir archivo del teléfono") {
+                runCatching { selector.launch(arrayOf("audio/*")) }
+            }
+            Fila("Elegir un sonido del sistema") {
+                runCatching { sonidoDelSistema.launch(intencionSonidoDelSistema()) }
+            }
             Text(
-                text = "Archivo elegido: " + nombreArchivo(ajustes.sonidoArchivo),
+                text = "Archivo elegido: " + nombreArchivo(ajustes.sonidoArchivo) +
+                    ". De un archivo largo se oyen los primeros 3 segundos.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(top = 12.dp)
@@ -687,6 +704,18 @@ fun Opcion(
         )
     }
 }
+
+/** El mismo selector de sonidos que sale al elegir el tono de una notificación. */
+fun intencionSonidoDelSistema(): Intent =
+    Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+        putExtra(
+            RingtoneManager.EXTRA_RINGTONE_TYPE,
+            RingtoneManager.TYPE_NOTIFICATION or RingtoneManager.TYPE_ALARM or RingtoneManager.TYPE_RINGTONE
+        )
+        putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Sonido del anuncio")
+        putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+        putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+    }
 
 fun siNo(valor: Boolean): String = if (valor) "Activado" else "Desactivado"
 
