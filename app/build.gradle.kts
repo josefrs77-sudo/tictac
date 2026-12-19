@@ -1,8 +1,17 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// Llave de firma fija, si esta. Sin ella cada compilacion sale firmada con una
+// llave distinta y Android pide desinstalar antes de instalar. Los archivos no
+// viven en el repositorio: la compilacion los baja de los secretos y los deja
+// aqui solo mientras dura.
+val propiedadesFirma = rootProject.file("firma/llave.properties")
+val archivoLlave = rootProject.file("firma/llave.jks")
 
 android {
     namespace = "com.joseflores.reloj"
@@ -12,17 +21,35 @@ android {
         applicationId = "com.joseflores.reloj"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
 
         // Las pruebas de interfaz corren en un emulador de Android (GitHub Actions).
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (propiedadesFirma.exists() && archivoLlave.exists()) {
+            create("fija") {
+                storeFile = archivoLlave
+                storeType = "PKCS12"
+                val datos = Properties()
+                propiedadesFirma.inputStream().use { datos.load(it) }
+                storePassword = datos.getProperty("storePassword")
+                keyAlias = datos.getProperty("keyAlias")
+                keyPassword = datos.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.findByName("fija")
+        }
         release {
             // Sin minify en esta primera: R8 se prueba aparte, no en la entrega.
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("fija")
         }
     }
 
