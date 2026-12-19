@@ -15,22 +15,22 @@ import kotlin.math.sin
 /**
  * El sonido que va antes del anuncio.
  *
- * El bip y la campana se generan en el momento, muestra por muestra: así no hay
- * archivos que se puedan perder ni licencias que revisar. El gallo sí es una
- * grabación, porque un gallo no se puede inventar con una fórmula.
+ * Todos se generan en el momento, muestra por muestra: así no hay archivos que
+ * se puedan perder ni licencias que revisar. El cucú son dos notas de flauta,
+ * una más aguda que la otra, repetidas dos veces, como el reloj de pared.
  */
 object Sonidos {
 
     const val BIP = "bip"
     const val CAMPANA = "campana"
-    const val GALLO = "gallo"
+    const val CUCU = "cucu"
     const val ARCHIVO = "archivo"
     const val NINGUNO = "ninguno"
 
     private val OPCIONES = listOf(
         BIP to "Bip digital",
         CAMPANA to "Campana",
-        GALLO to "Gallo",
+        CUCU to "Reloj cucú",
         ARCHIVO to "Archivo propio",
         NINGUNO to "Sin sonido"
     )
@@ -44,7 +44,7 @@ object Sonidos {
      * Reproduce el sonido y llama a [alTerminar] cuando acaba, haya sonado o no.
      * Nunca deja colgado al que llama: si algo falla, avisa igual.
      */
-    fun reproducir(contexto: Context, tipo: String, archivo: String, alTerminar: () -> Unit) {
+    fun reproducir(contexto: Context, tipo: String, archivo: String, alTerminar: () -> Unit = {}) {
         val manejador = Handler(Looper.getMainLooper())
         var avisado = false
 
@@ -60,7 +60,6 @@ object Sonidos {
         try {
             when (tipo) {
                 NINGUNO -> avisar()
-                GALLO -> reproducirGrabacion(contexto, "android.resource://" + contexto.packageName + "/" + R.raw.gallo, ::avisar)
                 ARCHIVO -> {
                     if (archivo.isBlank()) avisar() else reproducirGrabacion(contexto, archivo, ::avisar)
                 }
@@ -99,7 +98,11 @@ object Sonidos {
 
     private fun reproducirTono(tipo: String, alTerminar: () -> Unit) {
         val frecuencia = 22050
-        val muestras = if (tipo == CAMPANA) campana(frecuencia) else bip(frecuencia)
+        val muestras = when (tipo) {
+            CAMPANA -> campana(frecuencia)
+            CUCU -> cucu(frecuencia)
+            else -> bip(frecuencia)
+        }
         val pista = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -131,7 +134,7 @@ object Sonidos {
     private fun bip(frecuencia: Int): ShortArray {
         val tono = 0.07
         val hueco = 0.06
-        val total = ((tono * 2) + hueco)
+        val total = (tono * 2) + hueco
         val n = (total * frecuencia).toInt()
         val salida = ShortArray(n)
         for (i in 0 until n) {
@@ -174,11 +177,45 @@ object Sonidos {
                 val caida = exp(-t * (1.6 + k * 0.9))
                 valor += sin(2 * PI * base * parciales[k] * t) * volumenes[k] * caida
             }
-            // El golpe del badajo, muy corto.
             if (t < 0.02) valor += sin(2 * PI * 1400.0 * t) * 0.3 * (1 - t / 0.02)
             val ajustado = (valor * 7000).coerceIn(-32000.0, 32000.0)
             salida[i] = ajustado.toInt().toShort()
         }
         return salida
+    }
+
+    /**
+     * El cucú: dos notas de flauta, la segunda más grave, y la llamada repetida
+     * dos veces, como el pájaro del reloj de pared.
+     */
+    private fun cucu(frecuencia: Int): ShortArray {
+        val llamada = 0.95
+        val total = llamada * 2
+        val n = (total * frecuencia).toInt()
+        val salida = ShortArray(n)
+        for (i in 0 until n) {
+            val t = i.toDouble() / frecuencia
+            var valor = 0.0
+            for (vuelta in 0..1) {
+                val inicio = vuelta * llamada
+                val t1 = t - inicio
+                if (t1 >= 0.0 && t1 < 0.20) valor += notaCucu(t1, 0.20, 740.0)
+                val t2 = t - inicio - 0.24
+                if (t2 >= 0.0 && t2 < 0.26) valor += notaCucu(t2, 0.26, 590.0)
+            }
+            val ajustado = (valor * 8000).coerceIn(-32000.0, 32000.0)
+            salida[i] = ajustado.toInt().toShort()
+        }
+        return salida
+    }
+
+    /** Una nota de flauta: seno con un poco de segundo armonico y ataque suave. */
+    private fun notaCucu(t: Double, duracion: Double, hz: Double): Double {
+        val ataque = (t / 0.02).coerceAtMost(1.0)
+        val caida = ((duracion - t) / 0.06).coerceIn(0.0, 1.0)
+        val envolvente = ataque * caida
+        val fundamental = sin(2 * PI * hz * t)
+        val armonico = sin(2 * PI * hz * 2 * t) * 0.15
+        return (fundamental + armonico) * envolvente
     }
 }
