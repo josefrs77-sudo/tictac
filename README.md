@@ -49,8 +49,11 @@ navegador la primera vez. Es normal.
 - **Silencio**: desde y hasta qué hora no se anuncia nada. Viene de 22:00 a 07:00.
 - **Sonido previo**: bip digital, campana, reloj cucú, un archivo propio o sin
   sonido. Cada sonido tiene su botón **Reproducir** para oírlo antes de elegirlo,
-  y el archivo propio también. Al elegir el archivo propio se abre el selector de
-  archivos ahí mismo, sin salir de la pantalla de sonidos.
+  y el archivo propio también. El archivo propio se elige con dos vías, las dos en
+  la misma pantalla: el administrador de archivos del teléfono o el selector de
+  sonidos del sistema, el mismo que sale al poner el tono de una notificación. De
+  un archivo largo se oyen solo los primeros 3 segundos; los que vienen con la app
+  duran menos de 2.
 - **Voz**: motor de voz, voz, velocidad, tono, y el prefijo del anuncio.
 - **Velocidad y tono**: de 10 en 10, de 10 % a 100 %. El 50 % es la voz normal;
   hacia abajo se hace más lenta o más grave, hacia arriba más rápida o más aguda.
