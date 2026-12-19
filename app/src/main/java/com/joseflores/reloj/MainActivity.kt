@@ -25,8 +25,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +46,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -51,6 +56,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -98,7 +105,6 @@ enum class TipoOpcion {
     SILENCIO_DESDE,
     SILENCIO_HASTA,
     SONIDO,
-    MOTOR,
     VOZ,
     VELOCIDAD,
     TONO
@@ -115,6 +121,18 @@ fun AppTictac() {
         ajustes = nuevo
         almacen.guardar(nuevo)
         Alarmas.programar(contexto, nuevo)
+    }
+
+    // El aviso de batería sale una sola vez, la primera vez que se abre la app,
+    // y solo si de verdad hay algo que arreglar. Cualquiera de los dos botones
+    // lo da por visto para siempre. La fila de Ajustes sigue ahí para abrirlo a mano.
+    var avisoBateria by remember {
+        mutableStateOf(!ajustes.avisoBateriaVisto && !laBateriaNoLimita(contexto))
+    }
+
+    fun cerrarAvisoBateria() {
+        avisoBateria = false
+        if (!ajustes.avisoBateriaVisto) aplicar(ajustes.copy(avisoBateriaVisto = true))
     }
 
     BackHandler(enabled = pantalla != Pantalla.Reloj) {
@@ -143,6 +161,16 @@ fun AppTictac() {
                 alVolver = { pantalla = Pantalla.Ajustes }
             )
         }
+    }
+
+    if (avisoBateria) {
+        DialogoBateria(
+            alAceptar = {
+                abrirAjustesDelSistema(contexto, exactas = false)
+                cerrarAvisoBateria()
+            },
+            alCancelar = { cerrarAvisoBateria() }
+        )
     }
 }
 
@@ -218,10 +246,10 @@ fun PantallaReloj(ajustes: Ajustes, alAbrirAjustes: () -> Unit) {
 }
 
 /**
- * Los avisos que el usuario necesita oír: si el teléfono no deja usar alarmas
- * exactas o si la batería puede cortar los anuncios. Solo aparecen cuando los
- * anuncios están encendidos, que es cuando importan, y desaparecen solos en
- * cuanto el permiso queda dado.
+ * El aviso que el usuario necesita oír: si el teléfono no deja usar alarmas
+ * exactas. Solo aparece cuando los anuncios están encendidos, que es cuando
+ * importa, y desaparece solo en cuanto el permiso queda dado. El de la batería
+ * es una ventana aparte, que sale una sola vez: ver [DialogoBateria].
  */
 @Composable
 fun Avisos(ajustes: Ajustes) {
@@ -229,46 +257,54 @@ fun Avisos(ajustes: Ajustes) {
     val contexto = LocalContext.current
 
     var exactas by remember { mutableStateOf(hayAlarmasExactas(contexto)) }
-    var sinLimite by remember { mutableStateOf(laBateriaNoLimita(contexto)) }
-    var dialogo by remember { mutableStateOf("") }
+    var dialogo by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         while (true) {
             exactas = hayAlarmasExactas(contexto)
-            sinLimite = laBateriaNoLimita(contexto)
             delay(2000)
         }
     }
 
     if (!exactas) {
-        Fila("Aviso: faltan las alarmas exactas. Toca para arreglarlo") { dialogo = "exactas" }
-    }
-    if (!sinLimite) {
-        Fila("Aviso: la batería puede cortar los anuncios. Toca para arreglarlo") { dialogo = "bateria" }
+        Fila("Aviso: faltan las alarmas exactas. Toca para arreglarlo") { dialogo = true }
     }
 
-    if (dialogo == "exactas") {
+    if (dialogo) {
         DialogoPermiso(
             titulo = "Alarmas exactas",
             texto = "Sin este permiso el teléfono puede anunciar la hora tarde. En la pantalla que se abre, busca Tictac y permite las alarmas y recordatorios.",
             alAbrir = {
                 abrirAjustesDelSistema(contexto, exactas = true)
-                dialogo = ""
+                dialogo = false
             },
-            alCerrar = { dialogo = "" }
+            alCerrar = { dialogo = false }
         )
     }
-    if (dialogo == "bateria") {
-        DialogoPermiso(
-            titulo = "Batería",
-            texto = "Si el teléfono limita la batería de Tictac, los anuncios con la pantalla apagada pueden no sonar. En la pantalla que se abre, elige Sin restricciones para Tictac.",
-            alAbrir = {
-                abrirAjustesDelSistema(contexto, exactas = false)
-                dialogo = ""
-            },
-            alCerrar = { dialogo = "" }
-        )
-    }
+}
+
+/**
+ * El aviso de batería: una ventana con Aceptar y Cancelar. Aceptar lleva a la
+ * pantalla del permiso; Cancelar la cierra y no vuelve a salir sola nunca más.
+ */
+@Composable
+fun DialogoBateria(alAceptar: () -> Unit, alCancelar: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = alCancelar,
+        title = { Text("Batería") },
+        text = {
+            Text(
+                "Si el teléfono limita la batería de Tictac, los anuncios pueden no sonar con la pantalla apagada. " +
+                    "Aceptar abre la pantalla del permiso: busca Tictac y elige Sin restricciones."
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = alAceptar) { Text("Aceptar") }
+        },
+        dismissButton = {
+            TextButton(onClick = alCancelar) { Text("Cancelar") }
+        }
+    )
 }
 
 @Composable
@@ -342,11 +378,14 @@ fun PantallaAjustes(
         }
     }
 
-    val motores = remember(ajustes.motor) { Lector.motores(contexto) }
-    val nombreMotor = if (ajustes.motor.isBlank()) {
-        "el del sistema"
-    } else {
-        motores.firstOrNull { it.first == ajustes.motor }?.second ?: ajustes.motor
+    var sinLimiteBateria by remember { mutableStateOf(laBateriaNoLimita(contexto)) }
+    var abrirBateria by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            sinLimiteBateria = laBateriaNoLimita(contexto)
+            delay(2000)
+        }
     }
 
     val anuncios = ajustes.anuncios
@@ -406,7 +445,6 @@ fun PantallaAjustes(
                 .padding(top = 20.dp)
                 .semantics { heading() }
         )
-        Fila("Motor de voz: " + nombreMotor) { alAbrirOpciones(TipoOpcion.MOTOR) }
         Fila("Voz: " + if (ajustes.voz.isBlank()) "la del motor" else ajustes.voz) {
             alAbrirOpciones(TipoOpcion.VOZ)
         }
@@ -422,14 +460,26 @@ fun PantallaAjustes(
             )
         }
         Fila("Restablecer voz") {
-            alCambiar(ajustes.copy(motor = "", voz = "", velocidad = 50, tono = 50))
+            alCambiar(ajustes.copy(voz = "", velocidad = 50, tono = 50))
+        }
+
+        Text(
+            text = "Permisos",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .padding(top = 20.dp)
+                .semantics { heading() }
+        )
+        Fila("Batería: " + if (sinLimiteBateria) "sin restricciones" else "con restricción") {
+            abrirBateria = true
         }
 
         Spacer(Modifier.height(24.dp))
         Fila("Volver", modificador = Modifier.testTag("boton_volver"), alTocar = alVolver)
         Spacer(Modifier.height(12.dp))
         Text(
-            text = "Tictac 0.3.0",
+            text = "Tictac 0.4.0",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(bottom = 16.dp)
@@ -466,6 +516,16 @@ fun PantallaAjustes(
                     Text("Cancelar")
                 }
             }
+        )
+    }
+
+    if (abrirBateria) {
+        DialogoBateria(
+            alAceptar = {
+                abrirAjustesDelSistema(contexto, exactas = false)
+                abrirBateria = false
+            },
+            alCancelar = { abrirBateria = false }
         )
     }
 }
@@ -509,35 +569,24 @@ fun PantallaOpciones(
 
     val seleccionada = when (tipo) {
         TipoOpcion.INTERVALO -> ajustes.intervalo.toString()
-        TipoOpcion.SILENCIO_DESDE -> minutosDe(ajustes.silencioDesde).toString()
-        TipoOpcion.SILENCIO_HASTA -> minutosDe(ajustes.silencioHasta).toString()
+        TipoOpcion.SILENCIO_DESDE, TipoOpcion.SILENCIO_HASTA -> ""
         TipoOpcion.SONIDO -> ajustes.sonido
-        TipoOpcion.MOTOR -> ajustes.motor
         TipoOpcion.VOZ -> ajustes.voz
         TipoOpcion.VELOCIDAD -> ajustes.velocidad.toString()
         TipoOpcion.TONO -> ajustes.tono.toString()
     }
 
-    LaunchedEffect(tipo, ajustes.motor) {
+    LaunchedEffect(tipo) {
         cargando = true
         avisoVoces = ""
         opciones = when (tipo) {
             TipoOpcion.INTERVALO ->
                 listOf(5, 10, 15, 20, 30, 45, 60).map { it.toString() to textoIntervalo(it) }
-            TipoOpcion.SILENCIO_DESDE, TipoOpcion.SILENCIO_HASTA ->
-                horasDelDia().map { minutosDe(it).toString() to textoHora(it) }
+            TipoOpcion.SILENCIO_DESDE, TipoOpcion.SILENCIO_HASTA -> emptyList()
             TipoOpcion.SONIDO -> Sonidos.opciones()
-            TipoOpcion.MOTOR -> listOf("" to "El del sistema") + Lector.motores(contexto)
             TipoOpcion.VOZ -> {
-                val lista = Lector.voces(contexto, ajustes.motor)
-                avisoVoces = when {
-                    !lista.tieneVoces ->
-                        "Este motor no ofrece voces para elegir."
-                    lista.pareceDelSistema ->
-                        "Aviso: el teléfono está usando las voces del sistema aunque elegiste otro motor. " +
-                            "Lo más probable es que a ese motor le falten las voces descargadas, y se bajan en los ajustes del teléfono."
-                    else -> ""
-                }
+                val lista = Lector.voces(contexto)
+                avisoVoces = textoDeVoces(lista)
                 listOf("" to "La del motor") + lista.voces
             }
             TipoOpcion.VELOCIDAD, TipoOpcion.TONO ->
@@ -549,26 +598,15 @@ fun PantallaOpciones(
     fun elegir(valor: String) {
         when (tipo) {
             TipoOpcion.INTERVALO -> {
-                alCambiar(ajustes.copy(intervalo = valor.toIntOrNull() ?: 15))
+                alCambiar(ajustes.copy(intervalo = valor.toIntOrNull() ?: 60))
                 alVolver()
             }
-            TipoOpcion.SILENCIO_DESDE -> {
-                alCambiar(ajustes.copy(silencioDesde = horaDe(valor)))
-                alVolver()
-            }
-            TipoOpcion.SILENCIO_HASTA -> {
-                alCambiar(ajustes.copy(silencioHasta = horaDe(valor)))
-                alVolver()
-            }
+            TipoOpcion.SILENCIO_DESDE, TipoOpcion.SILENCIO_HASTA -> Unit
             TipoOpcion.SONIDO -> {
                 // Se queda en esta pantalla para poder probar los sonidos uno
                 // tras otro. El archivo propio se elige con las dos filas que
                 // hay aquí abajo, sin salir de esta pantalla.
                 alCambiar(ajustes.copy(sonido = valor))
-            }
-            TipoOpcion.MOTOR -> {
-                alCambiar(ajustes.copy(motor = valor, voz = ""))
-                alVolver()
             }
             TipoOpcion.VOZ -> {
                 alCambiar(ajustes.copy(voz = valor))
@@ -598,6 +636,23 @@ fun PantallaOpciones(
             modifier = Modifier.semantics { heading() }
         )
         Spacer(Modifier.height(8.dp))
+
+        if (tipo == TipoOpcion.SILENCIO_DESDE || tipo == TipoOpcion.SILENCIO_HASTA) {
+            FormularioHora(
+                inicial = if (tipo == TipoOpcion.SILENCIO_DESDE) ajustes.silencioDesde else ajustes.silencioHasta,
+                alGuardar = { hora ->
+                    alCambiar(
+                        if (tipo == TipoOpcion.SILENCIO_DESDE) {
+                            ajustes.copy(silencioDesde = hora)
+                        } else {
+                            ajustes.copy(silencioHasta = hora)
+                        }
+                    )
+                    alVolver()
+                },
+                alCancelar = alVolver
+            )
+        } else {
 
         if (avisoVoces.isNotEmpty()) {
             Text(
@@ -681,6 +736,75 @@ fun PantallaOpciones(
 
         Spacer(Modifier.height(24.dp))
         Fila("Volver", alTocar = alVolver)
+        }
+    }
+}
+
+/**
+ * La hora escrita a mano: horas y minutos, sin lista de por medio. La tecla
+ * Siguiente salta de las horas a los minutos, y Listo cierra y guarda. Los
+ * minutos vacíos cuentan como cero.
+ */
+@Composable
+fun FormularioHora(
+    inicial: LocalTime,
+    alGuardar: (LocalTime) -> Unit,
+    alCancelar: () -> Unit
+) {
+    var horas by remember { mutableStateOf(inicial.hour.toString()) }
+    var minutos by remember {
+        mutableStateOf(if (inicial.minute == 0) "" else inicial.minute.toString())
+    }
+    val focoMinutos = remember { FocusRequester() }
+
+    fun guardar() {
+        val h = (horas.toIntOrNull() ?: 0).coerceIn(0, 23)
+        val m = (minutos.toIntOrNull() ?: 0).coerceIn(0, 59)
+        alGuardar(LocalTime.of(h, m))
+    }
+
+    Column {
+        Text(
+            text = "Escribe la hora y los minutos. Los minutos vacíos cuentan como cero.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(Modifier.height(16.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = horas,
+                onValueChange = { nuevo -> horas = nuevo.filter { it.isDigit() }.take(2) },
+                label = { Text("Horas") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Number,
+                    imeAction = ImeAction.Next
+                ),
+                keyboardActions = KeyboardActions(onNext = { focoMinutos.requestFocus() }),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("horas")
+            )
+            Spacer(Modifier.width(12.dp))
+            OutlinedTextField(
+                value = minutos,
+                onValueChange = { nuevo -> minutos = nuevo.filter { it.isDigit() }.take(2) },
+                label = { Text("Minutos") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Number,
+                    imeAction = ImeAction.Done
+                ),
+                keyboardActions = KeyboardActions(onDone = { guardar() }),
+                modifier = Modifier
+                    .weight(1f)
+                    .focusRequester(focoMinutos)
+                    .testTag("minutos")
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        Fila("Listo", alTocar = { guardar() })
+        Fila("Cancelar", alTocar = alCancelar)
     }
 }
 
@@ -751,21 +875,6 @@ fun textoIntervalo(minutos: Int): String =
 
 fun textoHora(hora: LocalTime): String = String.format("%02d:%02d", hora.hour, hora.minute)
 
-fun minutosDe(hora: LocalTime): Int = hora.hour * 60 + hora.minute
-
-fun horaDe(minutos: String): LocalTime {
-    val total = minutos.toIntOrNull() ?: 0
-    return LocalTime.of((total / 60).coerceIn(0, 23), (total % 60).coerceIn(0, 59))
-}
-
-fun horasDelDia(): List<LocalTime> {
-    val lista = mutableListOf<LocalTime>()
-    for (minuto in 0 until 24 * 60 step 30) {
-        lista.add(LocalTime.of(minuto / 60, minuto % 60))
-    }
-    return lista
-}
-
 fun nombreArchivo(direccion: String): String {
     if (direccion.isBlank()) return "sin elegir"
     return runCatching { Uri.parse(direccion).lastPathSegment ?: "elegido" }.getOrDefault("elegido")
@@ -776,8 +885,32 @@ fun tituloDe(tipo: TipoOpcion): String = when (tipo) {
     TipoOpcion.SILENCIO_DESDE -> "Silencio desde"
     TipoOpcion.SILENCIO_HASTA -> "Silencio hasta"
     TipoOpcion.SONIDO -> "Sonido previo"
-    TipoOpcion.MOTOR -> "Motor de voz"
     TipoOpcion.VOZ -> "Voz"
     TipoOpcion.VELOCIDAD -> "Velocidad"
     TipoOpcion.TONO -> "Tono"
+}
+
+/**
+ * Lo que dice la pantalla de Voz antes de la lista. El hecho, no la sospecha:
+ * en los teléfonos Samsung el motor de Samsung es privado y no se deja usar
+ * desde otras apps, así que responde el de Google.
+ */
+fun textoDeVoces(lista: ListaDeVoces): String {
+    val lineas = mutableListOf(
+        "Tu teléfono no deja que otras apps usen las voces de Samsung. Tictac usa las voces de Google."
+    )
+    val motor = lista.motor
+    if (motor != null && motor.isNotBlank() && motor != "com.google.android.tts") {
+        lineas.add("El motor que responde es: " + nombreDeMotor(motor))
+    }
+    if (!lista.tieneVoces) {
+        lineas.add("Este motor no ofrece voces para elegir.")
+    }
+    return lineas.joinToString("\n")
+}
+
+fun nombreDeMotor(paquete: String): String = when (paquete) {
+    "com.google.android.tts" -> "Google"
+    "com.samsung.SMT" -> "Samsung"
+    else -> paquete
 }
