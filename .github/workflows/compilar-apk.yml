@@ -1,0 +1,168 @@
+name: Compilar Tictac
+
+# Se corre a mano (workflow_dispatch). El repositorio es publico, asi que los
+# minutos de Actions no cuestan, pero se deja a mano para que un cambio a medias
+# no compile solo.
+on:
+  workflow_dispatch:
+    inputs:
+      publicar:
+        description: "Publicar el APK como release al terminar"
+        type: boolean
+        default: true
+      emulador:
+        description: "Correr tambien las pruebas de interfaz en el emulador"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: compilar-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Descargar el codigo
+        uses: actions/checkout@v4
+
+      - name: Preparar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Cache de la distribucion de Gradle
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/gradle-8.14.3
+          key: gradle-8.14.3-bin
+
+      - name: Preparar Gradle 8.14.3
+        run: |
+          test -x "$RUNNER_TEMP/gradle-8.14.3/bin/gradle" || curl -sSL -o "$RUNNER_TEMP/gradle.zip" https://services.gradle.org/distributions/gradle-8.14.3-bin.zip
+          test -x "$RUNNER_TEMP/gradle-8.14.3/bin/gradle" || unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-8.14.3/bin" >> "$GITHUB_PATH"
+
+      - name: Cache del SDK de Android
+        uses: actions/cache@v4
+        with:
+          path: |
+            /usr/local/lib/android/sdk/platforms/android-36
+            /usr/local/lib/android/sdk/build-tools/35.0.0
+          key: sdk-android36-buildtools35
+
+      - name: Herramientas del SDK de Android
+        run: |
+          SDKMANAGER=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -n 1)
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+            "$SDKMANAGER" "platforms;android-36" "build-tools;35.0.0" > /dev/null 2>&1 || true
+          fi
+
+      - name: Pruebas que corren sin telefono
+        run: gradle --no-daemon testDebugUnitTest
+
+      - name: Compilar el APK
+        run: gradle --no-daemon assembleDebug
+
+      - name: Publicar el APK
+        if: github.event_name == 'workflow_dispatch' && inputs.publicar == true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "build-$GITHUB_RUN_NUMBER" \
+            app/build/outputs/apk/debug/app-debug.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Tictac build $GITHUB_RUN_NUMBER" \
+            --notes "APK de depuracion generado desde el commit $GITHUB_SHA."
+
+  emulador:
+    if: github.event_name == 'workflow_dispatch' && inputs.emulador == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Descargar el codigo
+        uses: actions/checkout@v4
+
+      - name: Preparar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Cache de la distribucion de Gradle
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/gradle-8.14.3
+          key: gradle-8.14.3-bin
+
+      - name: Preparar Gradle 8.14.3
+        run: |
+          test -x "$RUNNER_TEMP/gradle-8.14.3/bin/gradle" || curl -sSL -o "$RUNNER_TEMP/gradle.zip" https://services.gradle.org/distributions/gradle-8.14.3-bin.zip
+          test -x "$RUNNER_TEMP/gradle-8.14.3/bin/gradle" || unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-8.14.3/bin" >> "$GITHUB_PATH"
+
+      - name: Cache del SDK de Android
+        uses: actions/cache@v4
+        with:
+          path: |
+            /usr/local/lib/android/sdk/platforms/android-36
+            /usr/local/lib/android/sdk/build-tools/35.0.0
+          key: sdk-android36-buildtools35
+
+      - name: Herramientas del SDK de Android
+        run: |
+          SDKMANAGER=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -n 1)
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+            "$SDKMANAGER" "platforms;android-36" "build-tools;35.0.0" > /dev/null 2>&1 || true
+          fi
+
+      - name: Pruebas de interfaz en el emulador
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-boot-timeout: 1800
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            set +e
+            gradle --no-daemon connectedDebugAndroidTest
+            CODIGO=$?
+            mkdir -p "$GITHUB_WORKSPACE/capturas"
+            adb pull /sdcard/Android/data/com.joseflores.reloj/files/. "$GITHUB_WORKSPACE/capturas" 2>&1 | tail -n 5
+            adb logcat -d -v time > "$GITHUB_WORKSPACE/capturas/logcat.txt" 2>/dev/null
+            ls -la "$GITHUB_WORKSPACE/capturas"
+            exit $CODIGO
+
+      - name: Resumen de las pruebas
+        if: always()
+        run: |
+          for f in app/build/outputs/androidTest-results/connected/debug/*.xml; do
+            [ -e "$f" ] || continue
+            echo "===== $(basename "$f"): $(grep -c '<testcase' "$f") pruebas"
+            grep -B1 -A10 '<failure' "$f" | head -n 80 || true
+          done
+
+      - name: Guardar las capturas en el repositorio
+        if: always()
+        run: |
+          if ! ls capturas/*.png > /dev/null 2>&1; then
+            echo "No hubo capturas."
+            exit 0
+          fi
+          git config user.name "Tictac"
+          git config user.email "tictac@users.noreply.github.com"
+          git add -f capturas/*.png
+          git commit -m "Capturas del emulador, corrida $GITHUB_RUN_NUMBER" || exit 0
+          git push || true
