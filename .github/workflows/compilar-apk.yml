@@ -66,18 +66,19 @@ jobs:
           fi
 
       # La llave de firma no vive en el repositorio: esta en los secretos y solo
-      # existe en el runner mientras dura la compilacion. Si todavia no estan,
-      # se compila sin ella y el APK sale con la llave de depuracion.
-      - name: Recuperar la llave de firma, si esta en los secretos
+      # existe en el runner mientras dura la compilacion. Sin ella el APK no se
+      # puede actualizar encima del que ya esta instalado, asi que aqui se falla
+      # en vez de seguir sin firma.
+      - name: Recuperar la llave de firma
         env:
           LLAVE_JKS_B64: ${{ secrets.LLAVE_JKS_B64 }}
           LLAVE_STORE_PASSWORD: ${{ secrets.LLAVE_STORE_PASSWORD }}
           LLAVE_KEY_ALIAS: ${{ secrets.LLAVE_KEY_ALIAS }}
           LLAVE_KEY_PASSWORD: ${{ secrets.LLAVE_KEY_PASSWORD }}
         run: |
-          if [ -z "$LLAVE_JKS_B64" ]; then
-            echo "Sin llave en los secretos: se compila sin firma fija."
-            exit 0
+          if [ -z "$LLAVE_JKS_B64" ] || [ -z "$LLAVE_STORE_PASSWORD" ] || [ -z "$LLAVE_KEY_ALIAS" ] || [ -z "$LLAVE_KEY_PASSWORD" ]; then
+            echo "Falta la llave de firma en los secretos del repositorio. No se compila ni se publica."
+            exit 1
           fi
           umask 077
           mkdir -p firma
@@ -87,6 +88,10 @@ jobs:
             echo "keyAlias=$LLAVE_KEY_ALIAS"
             echo "keyPassword=$LLAVE_KEY_PASSWORD"
           } > firma/llave.properties
+          if ! keytool -list -keystore firma/llave.jks -storepass "$LLAVE_STORE_PASSWORD" > /dev/null 2>&1; then
+            echo "La llave descargada no se puede abrir con la contrasena guardada."
+            exit 1
+          fi
           echo "Llave recuperada desde los secretos del repositorio."
 
       - name: Pruebas que corren sin telefono
@@ -95,8 +100,47 @@ jobs:
       - name: Compilar el APK
         run: |
           gradle --no-daemon assembleDebug
-          if [ -s firma/llave.jks ]; then
-            gradle --no-daemon assembleRelease
+          gradle --no-daemon assembleRelease
+          if [ ! -s app/build/outputs/apk/release/app-release.apk ]; then
+            echo "No se genero el APK de release."
+            exit 1
+          fi
+
+      # El APK de depuracion sirve para probar, nunca para publicar.
+      - name: Guardar el APK de depuracion como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: ignore
+
+      # La publicacion falla cerrada: sin APK de release no hay nada que subir, y
+      # si la firma no es la de Tictac no se publica, porque un APK con otra llave
+      # no puede actualizar lo que el usuario ya tiene instalado.
+      - name: Revisar la firma del APK
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          if [ ! -s "$APK" ]; then
+            echo "No existe el APK de release."
+            exit 1
+          fi
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort | tail -n 1)
+          if [ -z "$APKSIGNER" ]; then
+            echo "No se encontro apksigner en el SDK de Android."
+            exit 1
+          fi
+          if ! "$APKSIGNER" verify --print-certs "$APK" > /tmp/firma.txt 2>&1; then
+            echo "El APK no esta firmado o la firma no es valida."
+            cat /tmp/firma.txt
+            exit 1
+          fi
+          HUELLA=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' /tmp/firma.txt | head -n 1 | tr -d ':' | tr 'A-F' 'a-f')
+          CONOCIDA=f9dfcda6d4dd18c2c424e41dce33d2d230dcfc5dd65e1f5041c5bec508d7016b
+          echo "Huella del APK: $HUELLA"
+          echo "Huella de Tictac: $CONOCIDA"
+          if [ "$HUELLA" != "$CONOCIDA" ]; then
+            echo "La firma no es la de Tictac. No se publica."
+            exit 1
           fi
 
       - name: Publicar el APK
@@ -104,16 +148,17 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          ARCHIVO=app/build/outputs/apk/debug/app-debug.apk
-          if [ -s app/build/outputs/apk/release/app-release.apk ]; then
-            ARCHIVO=app/build/outputs/apk/release/app-release.apk
+          ARCHIVO=app/build/outputs/apk/release/app-release.apk
+          if [ ! -s "$ARCHIVO" ]; then
+            echo "No hay APK de release: no se publica nada."
+            exit 1
           fi
           echo "Se publica $ARCHIVO"
           gh release create "build-$GITHUB_RUN_NUMBER" \
             "$ARCHIVO" \
             --repo "$GITHUB_REPOSITORY" \
             --title "Tictac build $GITHUB_RUN_NUMBER" \
-            --notes "APK generado desde el commit $GITHUB_SHA."
+            --notes "APK generado desde el commit $GITHUB_SHA, firmado con la llave de Tictac (SHA-256 f9dfcda6d4dd18c2c424e41dce33d2d230dcfc5dd65e1f5041c5bec508d7016b)."
 
   emulador:
     if: github.event_name == 'workflow_dispatch' && inputs.emulador == true
