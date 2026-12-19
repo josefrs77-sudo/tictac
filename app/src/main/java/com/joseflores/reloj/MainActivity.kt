@@ -429,7 +429,7 @@ fun PantallaAjustes(
         Fila("Volver", modificador = Modifier.testTag("boton_volver"), alTocar = alVolver)
         Spacer(Modifier.height(12.dp))
         Text(
-            text = "Tictac 0.2.0",
+            text = "Tictac 0.3.0",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(bottom = 16.dp)
@@ -480,6 +480,7 @@ fun PantallaOpciones(
     val contexto = LocalContext.current
     var cargando by remember { mutableStateOf(true) }
     var opciones by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var avisoVoces by remember { mutableStateOf("") }
 
     val selector = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { elegido ->
         if (elegido != null) {
@@ -519,6 +520,7 @@ fun PantallaOpciones(
 
     LaunchedEffect(tipo, ajustes.motor) {
         cargando = true
+        avisoVoces = ""
         opciones = when (tipo) {
             TipoOpcion.INTERVALO ->
                 listOf(5, 10, 15, 20, 30, 45, 60).map { it.toString() to textoIntervalo(it) }
@@ -526,7 +528,18 @@ fun PantallaOpciones(
                 horasDelDia().map { minutosDe(it).toString() to textoHora(it) }
             TipoOpcion.SONIDO -> Sonidos.opciones()
             TipoOpcion.MOTOR -> listOf("" to "El del sistema") + Lector.motores(contexto)
-            TipoOpcion.VOZ -> listOf("" to "La del motor") + Lector.voces(contexto, ajustes.motor)
+            TipoOpcion.VOZ -> {
+                val lista = Lector.voces(contexto, ajustes.motor)
+                avisoVoces = when {
+                    !lista.tieneVoces ->
+                        "Este motor no ofrece voces para elegir."
+                    lista.pareceDelSistema ->
+                        "Aviso: el teléfono está usando las voces del sistema aunque elegiste otro motor. " +
+                            "Lo más probable es que a ese motor le falten las voces descargadas, y se bajan en los ajustes del teléfono."
+                    else -> ""
+                }
+                listOf("" to "La del motor") + lista.voces
+            }
             TipoOpcion.VELOCIDAD, TipoOpcion.TONO ->
                 (10..100 step 10).map { it.toString() to "$it %" }
         }
@@ -586,6 +599,15 @@ fun PantallaOpciones(
         )
         Spacer(Modifier.height(8.dp))
 
+        if (avisoVoces.isNotEmpty()) {
+            Text(
+                text = avisoVoces,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+        }
+
         if (cargando) {
             Text(
                 text = "Cargando…",
@@ -644,11 +666,16 @@ fun PantallaOpciones(
                 runCatching { sonidoDelSistema.launch(intencionSonidoDelSistema()) }
             }
             Text(
-                text = "Archivo elegido: " + nombreArchivo(ajustes.sonidoArchivo) +
-                    ". De un archivo largo se oyen los primeros 3 segundos.",
+                text = "Archivo elegido: " + nombreArchivo(ajustes.sonidoArchivo),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(top = 12.dp)
+            )
+            Text(
+                text = "Los sonidos propios se reproducen hasta 3 segundos.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(top = 4.dp)
             )
         }
 
