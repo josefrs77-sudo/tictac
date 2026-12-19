@@ -27,6 +27,9 @@ object Sonidos {
     const val ARCHIVO = "archivo"
     const val NINGUNO = "ninguno"
 
+    /** Tope de las grabaciones del usuario: los primeros tres segundos. */
+    const val MAXIMO_GRABACION_MS = 3000
+
     private val OPCIONES = listOf(
         BIP to "Bip digital",
         CAMPANA to "Campana",
@@ -70,29 +73,43 @@ object Sonidos {
         }
     }
 
+    /**
+     * Una grabacion del usuario. Se oyen solo los primeros [MAXIMO_GRABACION_MS]
+     * milisegundos: si el archivo es mas largo, se corta ahi en vez de rechazarlo.
+     */
     private fun reproducirGrabacion(contexto: Context, direccion: String, alTerminar: () -> Unit) {
+        var reproductor: MediaPlayer? = null
+        var cerrado = false
+
+        fun cerrar() {
+            if (cerrado) return
+            cerrado = true
+            runCatching { reproductor?.stop() }
+            runCatching { reproductor?.release() }
+            reproductor = null
+            alTerminar()
+        }
+
         try {
-            val reproductor = MediaPlayer()
-            reproductor.setAudioAttributes(
+            val nuevo = MediaPlayer()
+            reproductor = nuevo
+            nuevo.setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build()
             )
-            reproductor.setDataSource(contexto, Uri.parse(direccion))
-            reproductor.setOnCompletionListener { quien: MediaPlayer ->
-                quien.release()
-                alTerminar()
-            }
-            reproductor.setOnErrorListener { quien: MediaPlayer, _, _ ->
-                quien.release()
-                alTerminar()
+            nuevo.setDataSource(contexto, Uri.parse(direccion))
+            nuevo.setOnCompletionListener { cerrar() }
+            nuevo.setOnErrorListener { _, _, _ ->
+                cerrar()
                 true
             }
-            reproductor.prepare()
-            reproductor.start()
+            nuevo.prepare()
+            nuevo.start()
+            Handler(Looper.getMainLooper()).postDelayed({ cerrar() }, MAXIMO_GRABACION_MS.toLong())
         } catch (e: Exception) {
-            alTerminar()
+            cerrar()
         }
     }
 
