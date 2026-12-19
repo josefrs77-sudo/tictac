@@ -1,6 +1,7 @@
 package com.joseflores.reloj
 
 import android.content.Context
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
@@ -10,18 +11,18 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
 /**
- * La voz: decir la hora con el motor de voz del teléfono.
+ * La voz: decir la hora con un motor de voz instalado.
  *
- * La app no elige motor. Usa el que el teléfono tenga puesto, igual que
- * TalkBack. En los teléfonos Samsung eso significa que el teléfono responde
- * con el motor de Google, porque el de Samsung es privado y no se deja usar
- * desde otras apps. Cuando eso pasa, aquí se averigua con qué motor quedó
- * conectada la instancia en vez de suponerlo.
+ * El usuario elige el motor y aquí se respeta su elección. Pero en los
+ * teléfonos Samsung el motor de Samsung es privado: el teléfono no deja que
+ * otras apps se conecten a él y responde con el de Google sin avisar. Por eso,
+ * antes de dar por bueno un motor, se le pregunta a la plataforma con cuál
+ * quedó conectada la instancia, en vez de suponerlo.
  */
 object Lector {
 
     /** El motor de Google: el que responde en los teléfonos Samsung. */
-    private const val MOTOR_DE_GOOGLE = "com.google.android.tts"
+    const val MOTOR_DE_GOOGLE = "com.google.android.tts"
 
     /** Dice [texto] y avisa al terminar, salga bien o mal. */
     fun hablar(contexto: Context, ajustes: Ajustes, texto: String, alTerminar: () -> Unit = {}) {
@@ -70,8 +71,7 @@ object Lector {
         }
 
         motor = try {
-            // Sin paquete de motor: el del teléfono, como hace TalkBack.
-            TextToSpeech(app, oyente)
+            TextToSpeech(app, oyente, ajustes.motor.ifBlank { null })
         } catch (e: Exception) {
             null
         }
@@ -81,17 +81,39 @@ object Lector {
         manejador.postDelayed({ cerrar() }, 25000)
     }
 
+    /** Los motores de voz instalados: identificador del paquete y nombre visible. */
+    fun motores(contexto: Context): List<Pair<String, String>> {
+        val gestor = contexto.packageManager
+        val intencion = Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE)
+        val servicios = runCatching { gestor.queryIntentServices(intencion, 0) }.getOrDefault(emptyList())
+        return servicios.mapNotNull { servicio ->
+            val paquete = servicio.serviceInfo?.packageName ?: return@mapNotNull null
+            val nombre = runCatching { servicio.loadLabel(gestor).toString() }.getOrDefault(paquete)
+            paquete to nombre
+        }.distinctBy { it.first }.sortedBy { it.second.lowercase() }
+    }
+
     /**
-     * Las voces que ofrece el motor del teléfono.
+     * Con qué motor contesta de verdad el teléfono cuando se le pide [motor].
+     * Devuelve el paquete del motor que responde, o null si no se pudo saber.
+     */
+    suspend fun motorQueResponde(contexto: Context, motor: String): String? {
+        val respuesta = vocesDelMotor(contexto, motor)
+        if (respuesta.motor != null) return respuesta.motor
+        return averiguarComparando(contexto, respuesta.voces)
+    }
+
+    /**
+     * Las voces que ofrece el motor elegido.
      *
      * Se aplican los mismos filtros que usa TalkBack al armar su lista: fuera
      * las voces marcadas como no instaladas y las que necesitan internet.
      */
-    suspend fun voces(contexto: Context): ListaDeVoces {
-        val delTelefono = vocesDelMotor(contexto, "")
-        val utiles = filtrar(delTelefono.voces)
-        val motor = delTelefono.motor ?: averiguarComparando(contexto, delTelefono.voces)
-        return ListaDeVoces(etiquetar(utiles), motor, utiles.isNotEmpty())
+    suspend fun voces(contexto: Context, motor: String): ListaDeVoces {
+        val respuesta = vocesDelMotor(contexto, motor)
+        val utiles = filtrar(respuesta.voces)
+        val real = respuesta.motor ?: averiguarComparando(contexto, respuesta.voces)
+        return ListaDeVoces(etiquetar(utiles), motor, real, utiles.isNotEmpty())
     }
 
     /** Una respuesta del motor: sus voces y, si se pudo saber, con cuál quedó. */
@@ -124,11 +146,7 @@ object Lector {
             }
 
             instancia = try {
-                if (motor.isBlank()) {
-                    TextToSpeech(contexto.applicationContext, oyente)
-                } else {
-                    TextToSpeech(contexto.applicationContext, oyente, motor)
-                }
+                TextToSpeech(contexto.applicationContext, oyente, motor.ifBlank { null })
             } catch (e: Exception) {
                 null
             }
@@ -149,7 +167,7 @@ object Lector {
 
     /**
      * Respaldo de [motorReal]: se pide la lista al motor de Google por su
-     * nombre. Si es la misma que la del teléfono, es que respondió Google.
+     * nombre. Si es la misma que la del motor pedido, es que respondió Google.
      */
     private suspend fun averiguarComparando(contexto: Context, voces: List<Voice>): String? {
         if (voces.isEmpty()) return null
@@ -196,6 +214,7 @@ object Lector {
 /** Lo que la pantalla necesita saber de la lista de voces. */
 data class ListaDeVoces(
     val voces: List<Pair<String, String>>,
-    val motor: String?,
+    val motorPedido: String,
+    val motorReal: String?,
     val tieneVoces: Boolean
 )
