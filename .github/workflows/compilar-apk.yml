@@ -128,13 +128,16 @@ jobs:
       - name: Pruebas de interfaz en el emulador
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
-          target: google_apis
+          # Imagen sin Google: se baja mas rapido y arranca antes. La app no usa
+          # nada de Google Play, asi que no hace falta la otra.
+          api-level: 33
+          target: default
           arch: x86_64
-          profile: pixel_6
+          profile: pixel_5
+          cores: 2
           disable-animations: true
-          emulator-boot-timeout: 1800
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-boot-timeout: 1500
+          emulator-options: -no-window -no-snapshot -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
             set +e
             gradle --no-daemon connectedDebugAndroidTest
