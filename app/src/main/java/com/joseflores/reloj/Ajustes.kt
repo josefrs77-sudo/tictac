@@ -13,6 +13,7 @@ data class Ajustes(
     val silencioHasta: LocalTime = LocalTime.of(7, 0),
     val sonido: String = Sonidos.BIP,
     val sonidoArchivo: String = "",
+    val motor: String = "",
     val voz: String = "",
     val velocidad: Int = 50,
     val tono: Int = 50,
@@ -56,6 +57,7 @@ class AlmacenAjustes(context: Context) {
             silencioHasta = aHora(preferencias.getInt("silencioHasta", 7 * 60)),
             sonido = sonido,
             sonidoArchivo = preferencias.getString("sonidoArchivo", "") ?: "",
+            motor = preferencias.getString("motor", "") ?: "",
             voz = preferencias.getString("voz", "") ?: "",
             velocidad = velocidad,
             tono = tono,
@@ -77,6 +79,7 @@ class AlmacenAjustes(context: Context) {
             .putInt("silencioHasta", a.silencioHasta.hour * 60 + a.silencioHasta.minute)
             .putString("sonido", a.sonido)
             .putString("sonidoArchivo", a.sonidoArchivo)
+            .putString("motor", a.motor)
             .putString("voz", a.voz)
             .putInt("velocidad", a.velocidad)
             .putInt("tono", a.tono)
