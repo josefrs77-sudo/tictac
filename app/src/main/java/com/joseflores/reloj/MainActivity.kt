@@ -46,6 +46,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -217,44 +219,103 @@ fun PantallaReloj(ajustes: Ajustes, alAbrirAjustes: () -> Unit) {
 /**
  * Los avisos que el usuario necesita oír: si el teléfono no deja usar alarmas
  * exactas o si la batería puede cortar los anuncios. Solo aparecen cuando los
- * anuncios están encendidos, que es cuando importan.
+ * anuncios están encendidos, que es cuando importan, y desaparecen solos en
+ * cuanto el permiso queda dado.
  */
 @Composable
 fun Avisos(ajustes: Ajustes) {
     if (!ajustes.anuncios) return
     val contexto = LocalContext.current
 
-    val gestor = contexto.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-    val exactas = Build.VERSION.SDK_INT < 31 || gestor.canScheduleExactAlarms()
+    var exactas by remember { mutableStateOf(hayAlarmasExactas(contexto)) }
+    var sinLimite by remember { mutableStateOf(laBateriaNoLimita(contexto)) }
+    var dialogo by remember { mutableStateOf("") }
 
-    val energia = contexto.getSystemService(Context.POWER_SERVICE) as PowerManager
-    val sinRestriccion = energia.isIgnoringBatteryOptimizations(contexto.packageName)
-
-    if (!exactas) {
-        Fila("Aviso: el teléfono no está dejando usar alarmas exactas. Toca para arreglarlo") {
-            if (Build.VERSION.SDK_INT >= 31) {
-                runCatching {
-                    contexto.startActivity(
-                        Intent(
-                            Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                            Uri.parse("package:" + contexto.packageName)
-                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                }
-            }
+    LaunchedEffect(Unit) {
+        while (true) {
+            exactas = hayAlarmasExactas(contexto)
+            sinLimite = laBateriaNoLimita(contexto)
+            delay(2000)
         }
     }
-    if (!sinRestriccion) {
-        Fila("Aviso: la batería puede cortar los anuncios. Toca para arreglarlo") {
-            runCatching {
-                contexto.startActivity(
-                    Intent(
-                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                        Uri.parse("package:" + contexto.packageName)
-                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-            }
+
+    if (!exactas) {
+        Fila("Aviso: faltan las alarmas exactas. Toca para arreglarlo") { dialogo = "exactas" }
+    }
+    if (!sinLimite) {
+        Fila("Aviso: la batería puede cortar los anuncios. Toca para arreglarlo") { dialogo = "bateria" }
+    }
+
+    if (dialogo == "exactas") {
+        DialogoPermiso(
+            titulo = "Alarmas exactas",
+            texto = "Sin este permiso el teléfono puede anunciar la hora tarde. En la pantalla que se abre, busca Tictac y permite las alarmas y recordatorios.",
+            alAbrir = {
+                abrirAjustesDelSistema(contexto, exactas = true)
+                dialogo = ""
+            },
+            alCerrar = { dialogo = "" }
+        )
+    }
+    if (dialogo == "bateria") {
+        DialogoPermiso(
+            titulo = "Batería",
+            texto = "Si el teléfono limita la batería de Tictac, los anuncios con la pantalla apagada pueden no sonar. En la pantalla que se abre, elige Sin restricciones para Tictac.",
+            alAbrir = {
+                abrirAjustesDelSistema(contexto, exactas = false)
+                dialogo = ""
+            },
+            alCerrar = { dialogo = "" }
+        )
+    }
+}
+
+@Composable
+fun DialogoPermiso(titulo: String, texto: String, alAbrir: () -> Unit, alCerrar: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = alCerrar,
+        title = { Text(titulo) },
+        text = { Text(texto) },
+        confirmButton = {
+            TextButton(onClick = alAbrir) { Text("Abrir ajustes") }
+        },
+        dismissButton = {
+            TextButton(onClick = alCerrar) { Text("Ahora no") }
         }
+    )
+}
+
+fun hayAlarmasExactas(contexto: Context): Boolean {
+    if (Build.VERSION.SDK_INT < 31) return true
+    val gestor = contexto.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    return runCatching { gestor.canScheduleExactAlarms() }.getOrDefault(true)
+}
+
+fun laBateriaNoLimita(contexto: Context): Boolean {
+    val energia = contexto.getSystemService(Context.POWER_SERVICE) as PowerManager
+    return runCatching { energia.isIgnoringBatteryOptimizations(contexto.packageName) }.getOrDefault(true)
+}
+
+/**
+ * Abre siempre la pantalla de Tictac, nunca la de otra app: la dirección lleva
+ * el paquete de la app y se abre desde la pantalla, no desde el fondo.
+ */
+fun abrirAjustesDelSistema(contexto: Context, exactas: Boolean) {
+    val paquete = Uri.parse("package:" + contexto.packageName)
+    val intentos = if (exactas) {
+        listOf(
+            Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, paquete),
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, paquete)
+        )
+    } else {
+        listOf(
+            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, paquete),
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, paquete)
+        )
+    }
+    for (intencion in intentos) {
+        val abierta = runCatching { contexto.startActivity(intencion); true }.getOrDefault(false)
+        if (abierta) return
     }
 }
 
@@ -287,6 +348,9 @@ fun PantallaAjustes(
         motores.firstOrNull { it.first == ajustes.motor }?.second ?: ajustes.motor
     }
 
+    val anuncios = ajustes.anuncios
+    val silencio = ajustes.anuncios && ajustes.silencioActivo
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -309,22 +373,26 @@ fun PantallaAjustes(
                 .padding(top = 12.dp)
                 .semantics { heading() }
         )
-        Fila("Anuncios periódicos: " + siNo(ajustes.anuncios)) {
+        Fila("Anuncios periódicos: " + siNo(anuncios)) {
             alCambiar(ajustes.copy(anuncios = !ajustes.anuncios))
         }
-        Fila("Intervalo: " + textoIntervalo(ajustes.intervalo)) { alAbrirOpciones(TipoOpcion.INTERVALO) }
-        Fila("Silencio: " + siNo(ajustes.silencioActivo)) {
+        Fila("Intervalo: " + textoIntervalo(ajustes.intervalo), habilitada = anuncios) {
+            alAbrirOpciones(TipoOpcion.INTERVALO)
+        }
+        Fila("Silencio: " + siNo(ajustes.silencioActivo), habilitada = anuncios) {
             alCambiar(ajustes.copy(silencioActivo = !ajustes.silencioActivo))
         }
-        Fila("Silencio desde: " + textoHora(ajustes.silencioDesde)) {
+        Fila("Silencio desde: " + textoHora(ajustes.silencioDesde), habilitada = silencio) {
             alAbrirOpciones(TipoOpcion.SILENCIO_DESDE)
         }
-        Fila("Silencio hasta: " + textoHora(ajustes.silencioHasta)) {
+        Fila("Silencio hasta: " + textoHora(ajustes.silencioHasta), habilitada = silencio) {
             alAbrirOpciones(TipoOpcion.SILENCIO_HASTA)
         }
-        Fila("Sonido previo: " + Sonidos.etiqueta(ajustes.sonido)) { alAbrirOpciones(TipoOpcion.SONIDO) }
+        Fila("Sonido previo: " + Sonidos.etiqueta(ajustes.sonido), habilitada = anuncios) {
+            alAbrirOpciones(TipoOpcion.SONIDO)
+        }
         if (ajustes.sonido == Sonidos.ARCHIVO) {
-            Fila("Archivo del sonido: " + nombreArchivo(ajustes.sonidoArchivo)) {
+            Fila("Archivo del sonido: " + nombreArchivo(ajustes.sonidoArchivo), habilitada = anuncios) {
                 selector.launch(arrayOf("audio/*"))
             }
         }
@@ -353,14 +421,14 @@ fun PantallaAjustes(
             )
         }
         Fila("Restablecer voz") {
-            alCambiar(ajustes.copy(motor = "", voz = "", velocidad = 100, tono = 100))
+            alCambiar(ajustes.copy(motor = "", voz = "", velocidad = 50, tono = 50))
         }
 
         Spacer(Modifier.height(24.dp))
         Fila("Volver", modificador = Modifier.testTag("boton_volver"), alTocar = alVolver)
         Spacer(Modifier.height(12.dp))
         Text(
-            text = "Tictac 0.1.0",
+            text = "Tictac 0.2.0",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(bottom = 16.dp)
@@ -411,59 +479,87 @@ fun PantallaOpciones(
     val contexto = LocalContext.current
     var cargando by remember { mutableStateOf(true) }
     var opciones by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
-    var seleccionada by remember { mutableStateOf("") }
+
+    val selector = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { elegido ->
+        if (elegido != null) {
+            runCatching {
+                contexto.contentResolver.takePersistableUriPermission(
+                    elegido,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            alCambiar(ajustes.copy(sonido = Sonidos.ARCHIVO, sonidoArchivo = elegido.toString()))
+        }
+    }
+
+    val seleccionada = when (tipo) {
+        TipoOpcion.INTERVALO -> ajustes.intervalo.toString()
+        TipoOpcion.SILENCIO_DESDE -> minutosDe(ajustes.silencioDesde).toString()
+        TipoOpcion.SILENCIO_HASTA -> minutosDe(ajustes.silencioHasta).toString()
+        TipoOpcion.SONIDO -> ajustes.sonido
+        TipoOpcion.MOTOR -> ajustes.motor
+        TipoOpcion.VOZ -> ajustes.voz
+        TipoOpcion.VELOCIDAD -> ajustes.velocidad.toString()
+        TipoOpcion.TONO -> ajustes.tono.toString()
+    }
 
     LaunchedEffect(tipo, ajustes.motor) {
         cargando = true
-        when (tipo) {
-            TipoOpcion.INTERVALO -> {
-                opciones = listOf(5, 10, 15, 20, 30, 45, 60).map { it.toString() to textoIntervalo(it) }
-                seleccionada = ajustes.intervalo.toString()
-            }
-            TipoOpcion.SILENCIO_DESDE -> {
-                opciones = horasDelDia().map { it.toString() to textoHora(it) }
-                seleccionada = minutosDe(ajustes.silencioDesde).toString()
-            }
-            TipoOpcion.SILENCIO_HASTA -> {
-                opciones = horasDelDia().map { it.toString() to textoHora(it) }
-                seleccionada = minutosDe(ajustes.silencioHasta).toString()
-            }
-            TipoOpcion.SONIDO -> {
-                opciones = Sonidos.opciones()
-                seleccionada = ajustes.sonido
-            }
-            TipoOpcion.MOTOR -> {
-                opciones = listOf("" to "El del sistema") + Lector.motores(contexto)
-                seleccionada = ajustes.motor
-            }
-            TipoOpcion.VOZ -> {
-                opciones = listOf("" to "La del motor") + Lector.voces(contexto, ajustes.motor)
-                seleccionada = ajustes.voz
-            }
-            TipoOpcion.VELOCIDAD -> {
-                opciones = listOf(50, 75, 100, 125, 150, 175, 200).map { it.toString() to "$it %" }
-                seleccionada = ajustes.velocidad.toString()
-            }
-            TipoOpcion.TONO -> {
-                opciones = listOf(50, 75, 100, 125, 150).map { it.toString() to "$it %" }
-                seleccionada = ajustes.tono.toString()
-            }
+        opciones = when (tipo) {
+            TipoOpcion.INTERVALO ->
+                listOf(5, 10, 15, 20, 30, 45, 60).map { it.toString() to textoIntervalo(it) }
+            TipoOpcion.SILENCIO_DESDE, TipoOpcion.SILENCIO_HASTA ->
+                horasDelDia().map { minutosDe(it).toString() to textoHora(it) }
+            TipoOpcion.SONIDO -> Sonidos.opciones()
+            TipoOpcion.MOTOR -> listOf("" to "El del sistema") + Lector.motores(contexto)
+            TipoOpcion.VOZ -> listOf("" to "La del motor") + Lector.voces(contexto, ajustes.motor)
+            TipoOpcion.VELOCIDAD, TipoOpcion.TONO ->
+                (10..100 step 10).map { it.toString() to "$it %" }
         }
         cargando = false
     }
 
     fun elegir(valor: String) {
         when (tipo) {
-            TipoOpcion.INTERVALO -> alCambiar(ajustes.copy(intervalo = valor.toIntOrNull() ?: 15))
-            TipoOpcion.SILENCIO_DESDE -> alCambiar(ajustes.copy(silencioDesde = horaDe(valor)))
-            TipoOpcion.SILENCIO_HASTA -> alCambiar(ajustes.copy(silencioHasta = horaDe(valor)))
-            TipoOpcion.SONIDO -> alCambiar(ajustes.copy(sonido = valor))
-            TipoOpcion.MOTOR -> alCambiar(ajustes.copy(motor = valor, voz = ""))
-            TipoOpcion.VOZ -> alCambiar(ajustes.copy(voz = valor))
-            TipoOpcion.VELOCIDAD -> alCambiar(ajustes.copy(velocidad = valor.toIntOrNull() ?: 100))
-            TipoOpcion.TONO -> alCambiar(ajustes.copy(tono = valor.toIntOrNull() ?: 100))
+            TipoOpcion.INTERVALO -> {
+                alCambiar(ajustes.copy(intervalo = valor.toIntOrNull() ?: 15))
+                alVolver()
+            }
+            TipoOpcion.SILENCIO_DESDE -> {
+                alCambiar(ajustes.copy(silencioDesde = horaDe(valor)))
+                alVolver()
+            }
+            TipoOpcion.SILENCIO_HASTA -> {
+                alCambiar(ajustes.copy(silencioHasta = horaDe(valor)))
+                alVolver()
+            }
+            TipoOpcion.SONIDO -> {
+                // Se queda en esta pantalla para poder probar los sonidos uno
+                // tras otro. El archivo propio abre el selector aquí mismo.
+                if (valor == Sonidos.ARCHIVO) {
+                    alCambiar(ajustes.copy(sonido = Sonidos.ARCHIVO))
+                    selector.launch(arrayOf("audio/*"))
+                } else {
+                    alCambiar(ajustes.copy(sonido = valor))
+                }
+            }
+            TipoOpcion.MOTOR -> {
+                alCambiar(ajustes.copy(motor = valor, voz = ""))
+                alVolver()
+            }
+            TipoOpcion.VOZ -> {
+                alCambiar(ajustes.copy(voz = valor))
+                alVolver()
+            }
+            TipoOpcion.VELOCIDAD -> {
+                alCambiar(ajustes.copy(velocidad = valor.toIntOrNull() ?: 50))
+                alVolver()
+            }
+            TipoOpcion.TONO -> {
+                alCambiar(ajustes.copy(tono = valor.toIntOrNull() ?: 50))
+                alVolver()
+            }
         }
-        alVolver()
     }
 
     Column(
@@ -497,13 +593,46 @@ fun PantallaOpciones(
         } else {
             Column(verticalArrangement = Arrangement.Top) {
                 for (opcion in opciones) {
-                    Opcion(
-                        texto = opcion.second,
-                        seleccionada = opcion.first == seleccionada,
-                        alTocar = { elegir(opcion.first) }
-                    )
+                    if (tipo == TipoOpcion.SONIDO) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Opcion(
+                                texto = opcion.second,
+                                seleccionada = opcion.first == seleccionada,
+                                modificador = Modifier.weight(1f),
+                                alTocar = { elegir(opcion.first) }
+                            )
+                            TextButton(
+                                onClick = {
+                                    Sonidos.reproducir(contexto, opcion.first, ajustes.sonidoArchivo)
+                                },
+                                modifier = Modifier.semantics {
+                                    contentDescription = "Reproducir " + opcion.second
+                                }
+                            ) {
+                                Text("Reproducir")
+                            }
+                        }
+                    } else {
+                        Opcion(
+                            texto = opcion.second,
+                            seleccionada = opcion.first == seleccionada,
+                            alTocar = { elegir(opcion.first) }
+                        )
+                    }
                 }
             }
+        }
+
+        if (tipo == TipoOpcion.SONIDO && ajustes.sonido == Sonidos.ARCHIVO) {
+            Text(
+                text = "Archivo elegido: " + nombreArchivo(ajustes.sonidoArchivo),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(top = 12.dp)
+            )
         }
 
         Spacer(Modifier.height(24.dp))
@@ -512,25 +641,41 @@ fun PantallaOpciones(
 }
 
 @Composable
-fun Fila(texto: String, modificador: Modifier = Modifier, alTocar: () -> Unit) {
+fun Fila(
+    texto: String,
+    modificador: Modifier = Modifier,
+    habilitada: Boolean = true,
+    alTocar: () -> Unit
+) {
+    val color = if (habilitada) {
+        MaterialTheme.colorScheme.onBackground
+    } else {
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+    }
     Row(
         modifier = modificador
             .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = alTocar)
+            .clickable(enabled = habilitada, role = Role.Button, onClick = alTocar)
+            .semantics { if (!habilitada) disabled() }
             .padding(horizontal = 4.dp, vertical = 16.dp)
     ) {
         Text(
             text = texto,
             style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onBackground
+            color = color
         )
     }
 }
 
 @Composable
-fun Opcion(texto: String, seleccionada: Boolean, alTocar: () -> Unit) {
+fun Opcion(
+    texto: String,
+    seleccionada: Boolean,
+    modificador: Modifier = Modifier,
+    alTocar: () -> Unit
+) {
     Row(
-        modifier = Modifier
+        modifier = modificador
             .fillMaxWidth()
             .selectable(selected = seleccionada, role = Role.RadioButton, onClick = alTocar)
             .padding(horizontal = 4.dp, vertical = 16.dp)
