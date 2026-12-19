@@ -9,7 +9,7 @@ class HoraEnPalabrasTest {
     fun las_horas_en_punto() {
         assertEquals("doce en punto de la madrugada", HoraEnPalabras.tiempo(0, 0))
         assertEquals("una en punto de la madrugada", HoraEnPalabras.tiempo(1, 0))
-        assertEquals("doce en punto de la mañana", HoraEnPalabras.tiempo(6, 0))
+        assertEquals("seis en punto de la mañana", HoraEnPalabras.tiempo(6, 0))
         assertEquals("doce en punto de la tarde", HoraEnPalabras.tiempo(12, 0))
         assertEquals("ocho en punto de la noche", HoraEnPalabras.tiempo(20, 0))
         assertEquals("once en punto de la noche", HoraEnPalabras.tiempo(23, 0))
@@ -43,7 +43,7 @@ class HoraEnPalabrasTest {
     @Test
     fun el_anuncio_usa_el_prefijo_del_usuario() {
         assertEquals("Son las tres y cuarto de la tarde", HoraEnPalabras.anuncio(15, 15, "Son las"))
-        assertEquals("Ahora son las siete en punto de la noche", HoraEnPalabras.anuncio(19, 0, "Ahora son las"))
+        assertEquals("Ahora son las siete en punto de la tarde", HoraEnPalabras.anuncio(19, 0, "Ahora son las"))
     }
 
     @Test
