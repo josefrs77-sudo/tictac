@@ -27,8 +27,9 @@ El APK siempre está en la última publicación:
 https://github.com/josefrs77-sudo/tictac/releases/latest
 ```
 
-El archivo se llama `app-debug.apk`. Android va a pedir permiso para instalar
-aplicaciones desde el navegador la primera vez. Es normal.
+El archivo se llama `app-debug.apk` o `app-release.apk`, según cómo se haya
+compilado. Android va a pedir permiso para instalar aplicaciones desde el
+navegador la primera vez. Es normal.
 
 ## Cómo se usa
 
@@ -36,6 +37,9 @@ aplicaciones desde el navegador la primera vez. Es normal.
 - Para los ajustes: el botón **Configuración**, abajo.
 - Cada ajuste dice su valor en la misma línea y cambia al tocarlo. Los que tienen
   varias opciones abren una lista.
+- Con los anuncios periódicos apagados, sus ajustes (intervalo, silencio y sonido)
+  se ven apagados y no responden. Con el silencio apagado, las horas de silencio
+  tampoco responden.
 
 ## Ajustes
 
@@ -43,18 +47,31 @@ aplicaciones desde el navegador la primera vez. Es normal.
 - **Intervalo**: cada 5, 10, 15, 20, 30, 45 o 60 minutos. Los anuncios caen en
   punto: con 15 minutos, a las :00, :15, :30 y :45.
 - **Silencio**: desde y hasta qué hora no se anuncia nada. Viene de 22:00 a 07:00.
-- **Sonido previo**: bip digital, campana, gallo, un archivo propio o sin sonido.
+- **Sonido previo**: bip digital, campana, reloj cucú, un archivo propio o sin
+  sonido. Cada sonido tiene su botón **Reproducir** para oírlo antes de elegirlo,
+  y el archivo propio también. Al elegir el archivo propio se abre el selector de
+  archivos ahí mismo, sin salir de la pantalla de sonidos.
 - **Voz**: motor de voz, voz, velocidad, tono, y el prefijo del anuncio.
+- **Velocidad y tono**: de 10 en 10, de 10 % a 100 %. El 50 % es la voz normal;
+  hacia abajo se hace más lenta o más grave, hacia arriba más rápida o más aguda.
 - **Probar voz** y **Restablecer voz**.
+
+## Avisos del sistema
+
+Cuando los anuncios están encendidos, la app avisa si el teléfono no está dejando
+usar alarmas exactas o si la batería puede cortar los anuncios. Al tocar el aviso
+se abre una ventana que explica qué permiso dar y por qué, con un botón para ir a
+la pantalla del sistema. Esa pantalla es siempre la de Tictac, nunca la de otra
+aplicación. En cuanto el permiso queda dado, el aviso desaparece solo.
 
 ## Accesibilidad
 
 - Cada ajuste es un solo elemento para el lector de pantalla y dice su valor:
-  "Velocidad: 100 %". No hay un segundo elemento con la explicación.
+  "Velocidad: 50 %". No hay un segundo elemento con la explicación.
+- Cada sonido se puede oír sin cambiar el que está elegido, con su botón.
+- Los ajustes que no aplican se anuncian como deshabilitados.
 - Ningún botón está muerto: todo lo que se puede tocar hace algo.
 - El orden de lectura sigue el orden de la pantalla.
-- Los avisos del sistema (alarmas exactas bloqueadas, batería que puede cortar
-  los anuncios) aparecen como una línea que se puede tocar para ir a arreglarlo.
 
 ## Cómo está hecho
 
@@ -62,6 +79,8 @@ aplicaciones desde el navegador la primera vez. Es normal.
 - `minSdk 26` (Android 8), `compileSdk` y `targetSdk` 36.
 - Los anuncios se programan con alarmas exactas del sistema y se vuelven a
   programar al reiniciar el teléfono.
+- Los sonidos (bip, campana y cucú) se generan en el código; no hay archivos de
+  audio.
 - La compilación la hace GitHub Actions. El APK sale como publicación del
   repositorio.
 
