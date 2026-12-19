@@ -134,7 +134,8 @@ jobs:
             cat /tmp/firma.txt
             exit 1
           fi
-          HUELLA=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' /tmp/firma.txt | head -n 1 | tr -d ':' | tr 'A-F' 'a-f')
+          # Se acepta con o sin dos puntos, y en mayusculas o minusculas.
+          HUELLA=$(grep -m1 'certificate SHA-256 digest' /tmp/firma.txt | grep -oE '[0-9a-fA-F:]{64,}' | tr -d ':' | tr 'A-F' 'a-f')
           CONOCIDA=f9dfcda6d4dd18c2c424e41dce33d2d230dcfc5dd65e1f5041c5bec508d7016b
           echo "Huella del APK: $HUELLA"
           echo "Huella de Tictac: $CONOCIDA"
