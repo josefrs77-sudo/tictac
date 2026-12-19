@@ -65,22 +65,55 @@ jobs:
             "$SDKMANAGER" "platforms;android-36" "build-tools;35.0.0" > /dev/null 2>&1 || true
           fi
 
+      # La llave de firma no vive en el repositorio: esta en los secretos y solo
+      # existe en el runner mientras dura la compilacion. Si todavia no estan,
+      # se compila sin ella y el APK sale con la llave de depuracion.
+      - name: Recuperar la llave de firma, si esta en los secretos
+        env:
+          LLAVE_JKS_B64: ${{ secrets.LLAVE_JKS_B64 }}
+          LLAVE_STORE_PASSWORD: ${{ secrets.LLAVE_STORE_PASSWORD }}
+          LLAVE_KEY_ALIAS: ${{ secrets.LLAVE_KEY_ALIAS }}
+          LLAVE_KEY_PASSWORD: ${{ secrets.LLAVE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$LLAVE_JKS_B64" ]; then
+            echo "Sin llave en los secretos: se compila sin firma fija."
+            exit 0
+          fi
+          umask 077
+          mkdir -p firma
+          printf '%s' "$LLAVE_JKS_B64" | base64 -d > firma/llave.jks
+          {
+            echo "storePassword=$LLAVE_STORE_PASSWORD"
+            echo "keyAlias=$LLAVE_KEY_ALIAS"
+            echo "keyPassword=$LLAVE_KEY_PASSWORD"
+          } > firma/llave.properties
+          echo "Llave recuperada desde los secretos del repositorio."
+
       - name: Pruebas que corren sin telefono
         run: gradle --no-daemon testDebugUnitTest
 
       - name: Compilar el APK
-        run: gradle --no-daemon assembleDebug
+        run: |
+          gradle --no-daemon assembleDebug
+          if [ -s firma/llave.jks ]; then
+            gradle --no-daemon assembleRelease
+          fi
 
       - name: Publicar el APK
         if: github.event_name == 'workflow_dispatch' && inputs.publicar == true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          ARCHIVO=app/build/outputs/apk/debug/app-debug.apk
+          if [ -s app/build/outputs/apk/release/app-release.apk ]; then
+            ARCHIVO=app/build/outputs/apk/release/app-release.apk
+          fi
+          echo "Se publica $ARCHIVO"
           gh release create "build-$GITHUB_RUN_NUMBER" \
-            app/build/outputs/apk/debug/app-debug.apk \
+            "$ARCHIVO" \
             --repo "$GITHUB_REPOSITORY" \
             --title "Tictac build $GITHUB_RUN_NUMBER" \
-            --notes "APK de depuracion generado desde el commit $GITHUB_SHA."
+            --notes "APK generado desde el commit $GITHUB_SHA."
 
   emulador:
     if: github.event_name == 'workflow_dispatch' && inputs.emulador == true
