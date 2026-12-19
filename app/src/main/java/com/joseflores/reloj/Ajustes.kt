@@ -7,17 +7,17 @@ import kotlin.math.roundToInt
 /** Todo lo que el usuario puede cambiar, en un solo objeto inmutable. */
 data class Ajustes(
     val anuncios: Boolean = false,
-    val intervalo: Int = 15,
+    val intervalo: Int = 60,
     val silencioActivo: Boolean = true,
     val silencioDesde: LocalTime = LocalTime.of(22, 0),
     val silencioHasta: LocalTime = LocalTime.of(7, 0),
     val sonido: String = Sonidos.BIP,
     val sonidoArchivo: String = "",
-    val motor: String = "",
     val voz: String = "",
     val velocidad: Int = 50,
     val tono: Int = 50,
-    val prefijo: String = "Son las"
+    val prefijo: String = "Son las",
+    val avisoBateriaVisto: Boolean = false
 )
 
 /** Guarda y lee los ajustes en el teléfono. */
@@ -38,31 +38,38 @@ class AlmacenAjustes(context: Context) {
             tono = aEscalaNueva(tono)
         }
 
+        var intervalo = preferencias.getInt("intervalo", 60)
+        if (esquema < 3 && intervalo == 15) {
+            // El defecto viejo era cada 15 minutos. Si nadie lo cambió, pasa al
+            // defecto nuevo: cada hora.
+            intervalo = 60
+        }
+
         var sonido = preferencias.getString("sonido", Sonidos.BIP) ?: Sonidos.BIP
         if (sonido == "gallo") sonido = Sonidos.CUCU
 
         val ajustes = Ajustes(
             anuncios = preferencias.getBoolean("anuncios", false),
-            intervalo = preferencias.getInt("intervalo", 15),
+            intervalo = intervalo,
             silencioActivo = preferencias.getBoolean("silencioActivo", true),
             silencioDesde = aHora(preferencias.getInt("silencioDesde", 22 * 60)),
             silencioHasta = aHora(preferencias.getInt("silencioHasta", 7 * 60)),
             sonido = sonido,
             sonidoArchivo = preferencias.getString("sonidoArchivo", "") ?: "",
-            motor = preferencias.getString("motor", "") ?: "",
             voz = preferencias.getString("voz", "") ?: "",
             velocidad = velocidad,
             tono = tono,
-            prefijo = preferencias.getString("prefijo", "Son las") ?: "Son las"
+            prefijo = preferencias.getString("prefijo", "Son las") ?: "Son las",
+            avisoBateriaVisto = preferencias.getBoolean("avisoBateriaVisto", false)
         )
 
-        if (esquema < 2) guardar(ajustes)
+        if (esquema < 3) guardar(ajustes)
         return ajustes
     }
 
     fun guardar(a: Ajustes) {
         preferencias.edit()
-            .putInt("esquema", 2)
+            .putInt("esquema", 3)
             .putBoolean("anuncios", a.anuncios)
             .putInt("intervalo", a.intervalo)
             .putBoolean("silencioActivo", a.silencioActivo)
@@ -70,11 +77,11 @@ class AlmacenAjustes(context: Context) {
             .putInt("silencioHasta", a.silencioHasta.hour * 60 + a.silencioHasta.minute)
             .putString("sonido", a.sonido)
             .putString("sonidoArchivo", a.sonidoArchivo)
-            .putString("motor", a.motor)
             .putString("voz", a.voz)
             .putInt("velocidad", a.velocidad)
             .putInt("tono", a.tono)
             .putString("prefijo", a.prefijo)
+            .putBoolean("avisoBateriaVisto", a.avisoBateriaVisto)
             .apply()
     }
 
