@@ -44,7 +44,8 @@ object HoraEnPalabras {
     fun tiempo(hora24: Int, minuto: Int): String {
         require(hora24 in 0..23) { "hora fuera de rango: $hora24" }
         require(minuto in 0..59) { "minuto fuera de rango: $minuto" }
-        val hora = numero(hora12(hora24))
+        // A la una se le dice "la una", no "el uno".
+        val hora = if (hora12(hora24) == 1) "una" else numero(hora12(hora24))
         val minutos = when (minuto) {
             0 -> "en punto"
             15 -> "y cuarto"
