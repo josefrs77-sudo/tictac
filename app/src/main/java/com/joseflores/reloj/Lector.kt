@@ -47,8 +47,10 @@ object Lector {
                     }.getOrNull()
                     if (elegida != null) runCatching { actual.voice = elegida }
                 }
-                runCatching { actual.setSpeechRate(ajustes.velocidad / 100f) }
-                runCatching { actual.setPitch(ajustes.tono / 100f) }
+                // La escala del usuario va de 10 a 100 con el 50 de centro, así
+                // que el 50 % es la voz normal del motor.
+                runCatching { actual.setSpeechRate(ajustes.velocidad / 50f) }
+                runCatching { actual.setPitch(ajustes.tono / 50f) }
                 actual.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(id: String?) = Unit
                     override fun onDone(id: String?) = cerrar()
