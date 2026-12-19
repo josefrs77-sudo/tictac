@@ -734,15 +734,23 @@ fun PantallaOpciones(
                     if (tipo == TipoOpcion.SONIDO) {
                         // El botón de escuchar solo tiene sentido si hay algo que
                         // suene: nunca en "Sin sonido", y en el archivo propio solo
-                        // cuando ya hay un archivo elegido.
+                        // cuando ya hay un archivo elegido. En esa fila va también el
+                        // nombre del archivo, para confirmar que es el que quería.
                         val sePuedeEscuchar = opcion.first != Sonidos.NINGUNO &&
                             (opcion.first != Sonidos.ARCHIVO || ajustes.sonidoArchivo.isNotBlank())
+                        val etiquetaOpcion = if (
+                            opcion.first == Sonidos.ARCHIVO && ajustes.sonidoArchivo.isNotBlank()
+                        ) {
+                            opcion.second + ": " + nombreArchivo(ajustes.sonidoArchivo)
+                        } else {
+                            opcion.second
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Opcion(
-                                texto = opcion.second,
+                                texto = etiquetaOpcion,
                                 seleccionada = opcion.first == seleccionada,
                                 modificador = Modifier.weight(1f),
                                 alTocar = { elegir(opcion.first) }
@@ -753,7 +761,7 @@ fun PantallaOpciones(
                                         Sonidos.reproducir(contexto, opcion.first, ajustes.sonidoArchivo)
                                     },
                                     modifier = Modifier.semantics {
-                                        contentDescription = "Reproducir " + opcion.second
+                                        contentDescription = "Reproducir " + etiquetaOpcion
                                     }
                                 ) {
                                     Text("Reproducir")
@@ -779,13 +787,15 @@ fun PantallaOpciones(
 
         if (tipo == TipoOpcion.SONIDO) {
             // Los avisos van antes de las filas de elegir, en el orden en que se
-            // leen: primero qué hay elegido y qué límite tiene, después la acción.
-            Text(
-                text = "Archivo elegido: " + nombreArchivo(ajustes.sonidoArchivo),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(top = 12.dp)
-            )
+            // leen: primero qué hay y qué límite tiene, después la acción.
+            if (ajustes.sonidoArchivo.isBlank()) {
+                Text(
+                    text = "No hay archivo elegido todavía.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(top = 12.dp)
+                )
+            }
             Text(
                 text = "Los sonidos propios se reproducen hasta 3 segundos.",
                 style = MaterialTheme.typography.bodyMedium,
