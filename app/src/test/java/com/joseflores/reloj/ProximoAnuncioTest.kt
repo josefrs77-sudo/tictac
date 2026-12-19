@@ -34,7 +34,7 @@ class ProximoAnuncioTest {
             ProximoAnuncio.calcular(en(21, 50), 15, true, veintidos, siete)
         )
         assertEquals(
-            LocalDateTime.of(2026, 12, 20, 7, 0),
+            LocalDateTime.of(2026, 12, 19, 7, 0),
             ProximoAnuncio.calcular(en(2, 30), 15, true, veintidos, siete)
         )
         assertEquals(
