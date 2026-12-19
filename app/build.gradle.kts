@@ -21,8 +21,8 @@ android {
         applicationId = "com.joseflores.reloj"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
 
         // Las pruebas de interfaz corren en un emulador de Android (GitHub Actions).
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
