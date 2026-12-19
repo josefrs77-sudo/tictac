@@ -490,7 +490,7 @@ fun PantallaAjustes(
         Fila("Volver", modificador = Modifier.testTag("boton_volver"), alTocar = alVolver)
         Spacer(Modifier.height(12.dp))
         Text(
-            text = "Tictac 0.4.2",
+            text = "Tictac 0.4.3",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(bottom = 16.dp)
@@ -826,33 +826,15 @@ fun OpcionesDeSonido(
         }
     }
 
-    // Los avisos van antes de las filas de elegir, en el orden en que se leen:
-    // primero qué hay y qué límite tiene, después la acción.
-    if (ajustes.sonidoArchivo.isBlank()) {
-        Text(
-            text = "No hay archivo elegido todavía.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(top = 12.dp)
-        )
-    }
-    Text(
-        text = "Los sonidos propios se reproducen hasta 3 segundos.",
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
-    )
-
-    Fila("Elegir un sonido del teléfono") { alElegirArchivo() }
-    Fila("Elegir un sonido del sistema") { alElegirDelSistema() }
-
+    // El sonido propio va antes que los avisos: un solo archivo a la vez, y se
+    // muestra ya marcado para confirmar cuál es antes de guardar.
     if (ajustes.sonidoArchivo.isNotBlank()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Opcion(
-                texto = "Archivo propio: " + nombreArchivo(ajustes.sonidoArchivo),
+                texto = "Sonido elegido: " + nombreArchivo(ajustes.sonidoArchivo),
                 seleccionada = ajustes.sonido == Sonidos.ARCHIVO,
                 modificador = Modifier.weight(1f),
                 alTocar = { alCambiar(ajustes.copy(sonido = Sonidos.ARCHIVO)) }
@@ -860,13 +842,32 @@ fun OpcionesDeSonido(
             TextButton(
                 onClick = { Sonidos.reproducir(contexto, Sonidos.ARCHIVO, ajustes.sonidoArchivo) },
                 modifier = Modifier.semantics {
-                    contentDescription = "Reproducir el archivo elegido"
+                    contentDescription = "Reproducir el sonido elegido"
                 }
             ) {
                 Text("Reproducir")
             }
         }
     }
+
+    // Los avisos van antes de las filas de elegir, en el orden en que se leen.
+    Text(
+        text = "Los sonidos propios se reproducen hasta 3 segundos.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.padding(top = 8.dp)
+    )
+    if (ajustes.sonidoArchivo.isBlank()) {
+        Text(
+            text = "No hay archivo elegido todavía.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+        )
+    }
+
+    Fila("Elegir un sonido del teléfono") { alElegirArchivo() }
+    Fila("Elegir un sonido del sistema") { alElegirDelSistema() }
 
     Opcion(
         texto = Sonidos.etiqueta(Sonidos.NINGUNO),
