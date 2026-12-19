@@ -490,7 +490,7 @@ fun PantallaAjustes(
         Fila("Volver", modificador = Modifier.testTag("boton_volver"), alTocar = alVolver)
         Spacer(Modifier.height(12.dp))
         Text(
-            text = "Tictac 0.4.0",
+            text = "Tictac 0.4.1",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(bottom = 16.dp)
@@ -732,6 +732,11 @@ fun PantallaOpciones(
             Column(verticalArrangement = Arrangement.Top) {
                 for (opcion in opciones) {
                     if (tipo == TipoOpcion.SONIDO) {
+                        // El botón de escuchar solo tiene sentido si hay algo que
+                        // suene: nunca en "Sin sonido", y en el archivo propio solo
+                        // cuando ya hay un archivo elegido.
+                        val sePuedeEscuchar = opcion.first != Sonidos.NINGUNO &&
+                            (opcion.first != Sonidos.ARCHIVO || ajustes.sonidoArchivo.isNotBlank())
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
@@ -742,15 +747,17 @@ fun PantallaOpciones(
                                 modificador = Modifier.weight(1f),
                                 alTocar = { elegir(opcion.first) }
                             )
-                            TextButton(
-                                onClick = {
-                                    Sonidos.reproducir(contexto, opcion.first, ajustes.sonidoArchivo)
-                                },
-                                modifier = Modifier.semantics {
-                                    contentDescription = "Reproducir " + opcion.second
+                            if (sePuedeEscuchar) {
+                                TextButton(
+                                    onClick = {
+                                        Sonidos.reproducir(contexto, opcion.first, ajustes.sonidoArchivo)
+                                    },
+                                    modifier = Modifier.semantics {
+                                        contentDescription = "Reproducir " + opcion.second
+                                    }
+                                ) {
+                                    Text("Reproducir")
                                 }
-                            ) {
-                                Text("Reproducir")
                             }
                         }
                     } else {
@@ -771,12 +778,8 @@ fun PantallaOpciones(
         }
 
         if (tipo == TipoOpcion.SONIDO) {
-            Fila("Elegir archivo del teléfono") {
-                runCatching { selector.launch(arrayOf("audio/*")) }
-            }
-            Fila("Elegir un sonido del sistema") {
-                runCatching { sonidoDelSistema.launch(intencionSonidoDelSistema()) }
-            }
+            // Los avisos van antes de las filas de elegir, en el orden en que se
+            // leen: primero qué hay elegido y qué límite tiene, después la acción.
             Text(
                 text = "Archivo elegido: " + nombreArchivo(ajustes.sonidoArchivo),
                 style = MaterialTheme.typography.bodyMedium,
@@ -787,8 +790,14 @@ fun PantallaOpciones(
                 text = "Los sonidos propios se reproducen hasta 3 segundos.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(top = 4.dp)
+                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
             )
+            Fila("Elegir archivo del teléfono") {
+                runCatching { selector.launch(arrayOf("audio/*")) }
+            }
+            Fila("Elegir un sonido del sistema") {
+                runCatching { sonidoDelSistema.launch(intencionSonidoDelSistema()) }
+            }
         }
 
         Spacer(Modifier.height(24.dp))
