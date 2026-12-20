@@ -369,18 +369,6 @@ fun PantallaAjustes(
     val contexto = LocalContext.current
     var editandoPrefijo by remember { mutableStateOf(false) }
 
-    val selector = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { elegido ->
-        if (elegido != null) {
-            runCatching {
-                contexto.contentResolver.takePersistableUriPermission(
-                    elegido,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            }
-            alCambiar(ajustes.copy(sonido = Sonidos.ARCHIVO, sonidoArchivo = elegido.toString()))
-        }
-    }
-
     var sinLimiteBateria by remember { mutableStateOf(laBateriaNoLimita(contexto)) }
     var abrirBateria by remember { mutableStateOf(false) }
 
@@ -438,12 +426,31 @@ fun PantallaAjustes(
         Fila("Silencio hasta: " + textoHora(ajustes.silencioHasta), habilitada = silencio) {
             alAbrirOpciones(TipoOpcion.SILENCIO_HASTA)
         }
-        Fila("Sonido previo: " + Sonidos.etiqueta(ajustes.sonido), habilitada = anuncios) {
-            alAbrirOpciones(TipoOpcion.SONIDO)
-        }
-        if (ajustes.sonido == Sonidos.ARCHIVO) {
-            Fila("Archivo del sonido: " + nombreArchivo(ajustes.sonidoArchivo), habilitada = anuncios) {
-                selector.launch(arrayOf("audio/*"))
+        // Un solo renglón para el sonido previo, se llame como se llame: con un
+        // archivo propio se lee el nombre del archivo, y al lado va su botón.
+        // Tocar el renglón elige, como con cualquier sonido; no abre archivos.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Fila(
+                texto = "Sonido previo: " + textoDelSonido(ajustes),
+                modificador = Modifier.weight(1f),
+                habilitada = anuncios
+            ) {
+                alAbrirOpciones(TipoOpcion.SONIDO)
+            }
+            if (ajustes.sonido == Sonidos.ARCHIVO) {
+                TextButton(
+                    onClick = {
+                        Sonidos.reproducir(contexto, Sonidos.ARCHIVO, ajustes.sonidoArchivo)
+                    },
+                    modifier = Modifier.semantics {
+                        contentDescription = "Reproducir el sonido elegido"
+                    }
+                ) {
+                    Text("Reproducir")
+                }
             }
         }
 
@@ -490,7 +497,7 @@ fun PantallaAjustes(
         Fila("Volver", modificador = Modifier.testTag("boton_volver"), alTocar = alVolver)
         Spacer(Modifier.height(12.dp))
         Text(
-            text = "Tictac 0.4.3",
+            text = "Tictac 0.4.4",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(bottom = 16.dp)
@@ -1002,6 +1009,14 @@ fun intencionSonidoDelSistema(): Intent =
         putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Sonido del anuncio")
         putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
         putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+    }
+
+/** Cómo se lee el sonido previo en Ajustes: el nombre del archivo o el del sonido. */
+fun textoDelSonido(ajustes: Ajustes): String =
+    if (ajustes.sonido == Sonidos.ARCHIVO) {
+        nombreArchivo(ajustes.sonidoArchivo)
+    } else {
+        Sonidos.etiqueta(ajustes.sonido)
     }
 
 fun siNo(valor: Boolean): String = if (valor) "Activado" else "Desactivado"
