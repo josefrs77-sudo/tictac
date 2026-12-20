@@ -427,31 +427,11 @@ fun PantallaAjustes(
             alAbrirOpciones(TipoOpcion.SILENCIO_HASTA)
         }
         // Un solo renglón para el sonido previo, se llame como se llame: con un
-        // archivo propio se lee el nombre del archivo, y al lado va su botón.
-        // Tocar el renglón elige, como con cualquier sonido; no abre archivos.
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Fila(
-                texto = "Sonido previo: " + textoDelSonido(ajustes),
-                modificador = Modifier.weight(1f),
-                habilitada = anuncios
-            ) {
-                alAbrirOpciones(TipoOpcion.SONIDO)
-            }
-            if (ajustes.sonido == Sonidos.ARCHIVO) {
-                TextButton(
-                    onClick = {
-                        Sonidos.reproducir(contexto, Sonidos.ARCHIVO, ajustes.sonidoArchivo)
-                    },
-                    modifier = Modifier.semantics {
-                        contentDescription = "Reproducir el sonido elegido"
-                    }
-                ) {
-                    Text("Reproducir")
-                }
-            }
+        // archivo propio se lee el nombre del archivo. Aquí no hay botón de
+        // escuchar: el Reproducir vive dentro del menú de sonidos, junto al
+        // sonido elegido. Tocar el renglón abre ese menú y nada más.
+        Fila("Sonido previo: " + textoDelSonido(ajustes), habilitada = anuncios) {
+            alAbrirOpciones(TipoOpcion.SONIDO)
         }
 
         Text(
@@ -497,7 +477,7 @@ fun PantallaAjustes(
         Fila("Volver", modificador = Modifier.testTag("boton_volver"), alTocar = alVolver)
         Spacer(Modifier.height(12.dp))
         Text(
-            text = "Tictac 0.4.4",
+            text = "Tictac 0.4.5",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(bottom = 16.dp)
