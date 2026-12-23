@@ -1,5 +1,15 @@
 Tictac
 Copyright 2026 Jose Flores
 
-Los sonidos de la app (bip, campana y cucu) se generan en el codigo; no
-incluyen grabaciones de terceros.
+Los sonidos que trae la app:
+
+- El bip Casio viene de "Alarm beep.wav" de Felfa, en Freesound, con licencia
+  CC0 (dominio publico, sin obligacion de atribuir).
+- El cucu viene de Pixabay, de uso libre (sin obligacion de atribuir).
+- La campana se genera en el codigo, muestra por muestra.
+
+Se dejan anotados aqui aunque no hagan falta creditos, para que se sepa de donde
+sale cada sonido.
+
+El archivo de sonido propio lo elige el usuario en su telefono; la app solo lo
+lee, no lo copia ni lo comparte.
