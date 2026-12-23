@@ -13,6 +13,26 @@ plugins {
 val propiedadesFirma = rootProject.file("firma/llave.properties")
 val archivoLlave = rootProject.file("firma/llave.jks")
 
+// Los dos sonidos del reloj (el bip Casio y el cucu) son grabaciones libres que
+// viajan en el repositorio como texto codificado, para no meter binarios en el
+// control de versiones. Aqui se convierten en recursos de verdad antes de
+// compilar.
+val carpetaSonidos = layout.buildDirectory.dir("sonidos").get().asFile
+val decodificarSonidos = tasks.register("decodificarSonidos") {
+    val origen = fileTree("sonidos") { include("*.b64") }
+    val destino = carpetaSonidos
+    inputs.files(origen)
+    outputs.dir(destino)
+    doLast {
+        val raw = java.io.File(destino, "raw")
+        raw.mkdirs()
+        origen.forEach { archivo ->
+            val bytes = java.util.Base64.getMimeDecoder().decode(archivo.readText())
+            java.io.File(raw, archivo.nameWithoutExtension + ".ogg").writeBytes(bytes)
+        }
+    }
+}
+
 android {
     namespace = "com.joseflores.reloj"
     compileSdk = 36
@@ -21,8 +41,8 @@ android {
         applicationId = "com.joseflores.reloj"
         minSdk = 26
         targetSdk = 36
-        versionCode = 9
-        versionName = "0.4.5"
+        versionCode = 10
+        versionName = "0.5.0"
 
         // Las pruebas de interfaz corren en un emulador de Android (GitHub Actions).
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -61,6 +81,13 @@ android {
     buildFeatures {
         compose = true
     }
+
+    sourceSets["main"].res.srcDir(carpetaSonidos)
+}
+
+// Los recursos generados tienen que existir antes de juntar los recursos.
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Resources") }.configureEach {
+    dependsOn(decodificarSonidos)
 }
 
 kotlin {
