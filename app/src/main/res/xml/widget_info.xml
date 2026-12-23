@@ -2,7 +2,7 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_descripcion"
     android:initialLayout="@layout/widget_hora"
-    android:minHeight="60dp"
+    android:minHeight="72dp"
     android:minWidth="110dp"
     android:resizeMode="horizontal|vertical"
     android:targetCellHeight="1"
