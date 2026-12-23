@@ -8,6 +8,8 @@ import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.util.Base64
+import java.io.File
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -16,9 +18,9 @@ import kotlin.math.sin
  * El sonido que va antes del anuncio.
  *
  * Tres sonidos trae la app: el bip Casio, la campana y el cucú. El bip y el
- * cucú son grabaciones libres que viajan en el repositorio como texto
- * codificado y se convierten en recursos al compilar; la campana se genera en
- * el momento, muestra por muestra. Además, el usuario puede poner un archivo
+ * cucú son grabaciones libres que viajan en el código como texto codificado y
+ * se convierten en audio al sonar; la campana se genera en el momento, muestra
+ * por muestra. Además, el usuario puede poner un archivo
  * suyo, y siempre puede dejar el anuncio sin sonido.
  */
 object Sonidos {
@@ -69,8 +71,8 @@ object Sonidos {
                 ARCHIVO -> {
                     if (archivo.isBlank()) avisar() else reproducirUri(contexto, Uri.parse(archivo), ::avisar)
                 }
-                CASIO -> reproducirUri(contexto, uriDeRecurso(contexto, R.raw.bip_casio), ::avisar)
-                CUCU -> reproducirUri(contexto, uriDeRecurso(contexto, R.raw.cucu_reloj), ::avisar)
+                CASIO -> reproducirUri(contexto, Uri.fromFile(grabacion(contexto, SonidosGrabados.BIP_CASIO, "bip_casio.ogg")), ::avisar)
+                CUCU -> reproducirUri(contexto, Uri.fromFile(grabacion(contexto, SonidosGrabados.CUCU_RELOJ, "cucu_reloj.ogg")), ::avisar)
                 else -> reproducirTono(::avisar)
             }
         } catch (e: Exception) {
@@ -78,8 +80,17 @@ object Sonidos {
         }
     }
 
-    private fun uriDeRecurso(contexto: Context, recurso: Int): Uri =
-        Uri.parse("android.resource://" + contexto.packageName + "/" + recurso)
+    /**
+     * Las grabaciones viajan en el código como texto codificado. Aquí se
+     * convierten en un archivo de audio en la caché, una sola vez.
+     */
+    private fun grabacion(contexto: Context, texto: String, nombre: String): File {
+        val archivo = File(contexto.cacheDir, nombre)
+        if (archivo.length() == 0L) {
+            archivo.writeBytes(Base64.decode(texto, Base64.DEFAULT))
+        }
+        return archivo
+    }
 
     /**
      * Suena un archivo, sea del usuario o un recurso de la app. Se oyen solo los
