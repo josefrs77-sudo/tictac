@@ -47,13 +47,13 @@ navegador la primera vez. Es normal.
 - **Intervalo**: cada 5, 10, 15, 20, 30, 45 o 60 minutos. Los anuncios caen en
   punto: con 15 minutos, a las :00, :15, :30 y :45.
 - **Silencio**: desde y hasta qué hora no se anuncia nada. Viene de 22:00 a 07:00.
-- **Sonido previo**: bip digital, campana, reloj cucú, un archivo propio o sin
-  sonido. Cada sonido tiene su botón **Reproducir** para oírlo antes de elegirlo,
-  y el archivo propio también. El archivo propio se elige con dos vías, las dos en
-  la misma pantalla: el administrador de archivos del teléfono o el selector de
-  sonidos del sistema, el mismo que sale al poner el tono de una notificación. De
-  un archivo largo se oyen solo los primeros 3 segundos; los que vienen con la app
-  duran menos de 2.
+- **Sonido previo**: bip Casio, campana, cucú, un archivo propio o sin sonido,
+  en ese orden. El bip Casio es el que viene puesto. Cada sonido tiene su botón
+  **Reproducir** para oírlo antes de elegirlo, y el archivo propio también. El
+  archivo propio se elige con dos vías, las dos en la misma pantalla: el
+  administrador de archivos del teléfono o el selector de sonidos del sistema, el
+  mismo que sale al poner el tono de una notificación. De un archivo largo se oyen
+  solo los primeros 3 segundos; los que vienen con la app duran menos de 2.
 - **Voz**: motor de voz, voz, velocidad, tono, y el prefijo del anuncio.
 - **Velocidad y tono**: de 10 en 10, de 10 % a 100 %. El 50 % es la voz normal;
   hacia abajo se hace más lenta o más grave, hacia arriba más rápida o más aguda.
@@ -82,8 +82,10 @@ aplicación. En cuanto el permiso queda dado, el aviso desaparece solo.
 - `minSdk 26` (Android 8), `compileSdk` y `targetSdk` 36.
 - Los anuncios se programan con alarmas exactas del sistema y se vuelven a
   programar al reiniciar el teléfono.
-- Los sonidos (bip, campana y cucú) se generan en el código; no hay archivos de
-  audio.
+- La campana se genera en el código. El bip Casio y el cucú son grabaciones de
+  uso libre (Freesound CC0 y Pixabay), y viajan en el repositorio como texto
+  codificado en `app/sonidos/`: al compilar se convierten en recursos de audio.
+  Así el repositorio sigue siendo solo texto y el APK lleva los sonidos.
 - La compilación la hace GitHub Actions. El APK sale como publicación del
   repositorio.
 
