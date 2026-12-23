@@ -1,5 +1,3 @@
-import java.io.File
-import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -14,26 +12,6 @@ plugins {
 // aqui solo mientras dura.
 val propiedadesFirma = rootProject.file("firma/llave.properties")
 val archivoLlave = rootProject.file("firma/llave.jks")
-
-// Los dos sonidos del reloj (el bip Casio y el cucu) son grabaciones libres que
-// viajan en el repositorio como texto codificado, para no meter binarios en el
-// control de versiones. Aqui se convierten en recursos de verdad antes de
-// compilar.
-val carpetaSonidos = layout.buildDirectory.dir("sonidos").get().asFile
-val decodificarSonidos = tasks.register("decodificarSonidos") {
-    val origen = fileTree("sonidos") { include("*.b64") }
-    val destino = carpetaSonidos
-    inputs.files(origen)
-    outputs.dir(destino)
-    doLast {
-        val raw = File(destino, "raw")
-        raw.mkdirs()
-        origen.forEach { archivo ->
-            val bytes = Base64.getMimeDecoder().decode(archivo.readText())
-            File(raw, archivo.nameWithoutExtension + ".ogg").writeBytes(bytes)
-        }
-    }
-}
 
 android {
     namespace = "com.joseflores.reloj"
@@ -84,12 +62,6 @@ android {
         compose = true
     }
 
-    sourceSets["main"].res.srcDir(carpetaSonidos)
-}
-
-// Los recursos generados tienen que existir antes de juntar los recursos.
-tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Resources") }.configureEach {
-    dependsOn(decodificarSonidos)
 }
 
 kotlin {
