@@ -83,9 +83,10 @@ aplicación. En cuanto el permiso queda dado, el aviso desaparece solo.
 - Los anuncios se programan con alarmas exactas del sistema y se vuelven a
   programar al reiniciar el teléfono.
 - La campana se genera en el código. El bip Casio y el cucú son grabaciones de
-  uso libre (Freesound CC0 y Pixabay), y viajan en el repositorio como texto
-  codificado en `app/sonidos/`: al compilar se convierten en recursos de audio.
-  Así el repositorio sigue siendo solo texto y el APK lleva los sonidos.
+  uso libre (Freesound CC0 y Pixabay) y viajan en el repositorio como texto
+  codificado, dentro de `SonidosGrabados.kt`: al sonar se convierten en audio en
+  la caché del teléfono. Así el repositorio sigue siendo solo texto y el APK
+  lleva los sonidos dentro.
 - La compilación la hace GitHub Actions. El APK sale como publicación del
   repositorio.
 
