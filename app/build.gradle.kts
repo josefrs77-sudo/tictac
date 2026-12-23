@@ -1,3 +1,5 @@
+import java.io.File
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -24,11 +26,11 @@ val decodificarSonidos = tasks.register("decodificarSonidos") {
     inputs.files(origen)
     outputs.dir(destino)
     doLast {
-        val raw = java.io.File(destino, "raw")
+        val raw = File(destino, "raw")
         raw.mkdirs()
         origen.forEach { archivo ->
-            val bytes = java.util.Base64.getMimeDecoder().decode(archivo.readText())
-            java.io.File(raw, archivo.nameWithoutExtension + ".ogg").writeBytes(bytes)
+            val bytes = Base64.getMimeDecoder().decode(archivo.readText())
+            File(raw, archivo.nameWithoutExtension + ".ogg").writeBytes(bytes)
         }
     }
 }
