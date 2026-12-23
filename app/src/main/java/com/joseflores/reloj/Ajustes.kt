@@ -11,7 +11,7 @@ data class Ajustes(
     val silencioActivo: Boolean = true,
     val silencioDesde: LocalTime = LocalTime.of(22, 0),
     val silencioHasta: LocalTime = LocalTime.of(7, 0),
-    val sonido: String = Sonidos.BIP,
+    val sonido: String = Sonidos.CASIO,
     val sonidoArchivo: String = "",
     val motor: String = "",
     val voz: String = "",
@@ -46,8 +46,11 @@ class AlmacenAjustes(context: Context) {
             intervalo = 60
         }
 
-        var sonido = preferencias.getString("sonido", Sonidos.BIP) ?: Sonidos.BIP
+        var sonido = preferencias.getString("sonido", Sonidos.CASIO) ?: Sonidos.CASIO
+        // Los nombres viejos: el gallo que se cambió por el cucú, y el bip
+        // genérico que ahora es el bip Casio.
         if (sonido == "gallo") sonido = Sonidos.CUCU
+        if (sonido == "bip") sonido = Sonidos.CASIO
 
         val ajustes = Ajustes(
             anuncios = preferencias.getBoolean("anuncios", false),
@@ -65,13 +68,13 @@ class AlmacenAjustes(context: Context) {
             avisoBateriaVisto = preferencias.getBoolean("avisoBateriaVisto", false)
         )
 
-        if (esquema < 3) guardar(ajustes)
+        if (esquema < 4) guardar(ajustes)
         return ajustes
     }
 
     fun guardar(a: Ajustes) {
         preferencias.edit()
-            .putInt("esquema", 3)
+            .putInt("esquema", 4)
             .putBoolean("anuncios", a.anuncios)
             .putInt("intervalo", a.intervalo)
             .putBoolean("silencioActivo", a.silencioActivo)
