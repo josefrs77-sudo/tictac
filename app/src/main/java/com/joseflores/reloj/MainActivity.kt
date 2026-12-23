@@ -426,6 +426,15 @@ fun PantallaAjustes(
         Fila("Silencio hasta: " + textoHora(ajustes.silencioHasta), habilitada = silencio) {
             alAbrirOpciones(TipoOpcion.SILENCIO_HASTA)
         }
+
+        Text(
+            text = "Sonido",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .padding(top = 20.dp)
+                .semantics { heading() }
+        )
         // Un solo renglón para el sonido previo, se llame como se llame: con un
         // archivo propio se lee el nombre del archivo. Aquí no hay botón de
         // escuchar: el Reproducir vive dentro del menú de sonidos, junto al
@@ -477,7 +486,7 @@ fun PantallaAjustes(
         Fila("Volver", modificador = Modifier.testTag("boton_volver"), alTocar = alVolver)
         Spacer(Modifier.height(12.dp))
         Text(
-            text = "Tictac 0.4.5",
+            text = "Tictac 0.5.0",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(bottom = 16.dp)
