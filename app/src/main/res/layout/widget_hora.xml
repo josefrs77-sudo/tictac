@@ -6,16 +6,10 @@
     android:background="@drawable/fondo_widget"
     android:gravity="center"
     android:orientation="vertical"
-    android:padding="8dp">
+    android:padding="10dp">
 
-    <TextView
-        android:id="@+id/widget_nombre"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="@string/app_name"
-        android:textColor="#FF9E9EA8"
-        android:textSize="11sp" />
-
+    <!-- La hora se actualiza sola cada minuto: el widget no gasta batería
+         despertando la app. -->
     <TextClock
         android:id="@+id/widget_hora"
         android:layout_width="wrap_content"
@@ -23,7 +17,18 @@
         android:format12Hour="h:mm"
         android:format24Hour="HH:mm"
         android:textColor="@color/blanco"
-        android:textSize="26sp"
+        android:textSize="32sp"
         android:textStyle="bold" />
+
+    <!-- La fecha, con el mismo truco: un TextClock con formato de fecha se
+         refresca solo, incluso al cambiar de día a medianoche. -->
+    <TextClock
+        android:id="@+id/widget_fecha"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:format12Hour="EEEE d 'de' MMMM"
+        android:format24Hour="EEEE d 'de' MMMM"
+        android:textColor="@color/amarillo"
+        android:textSize="12sp" />
 
 </LinearLayout>
