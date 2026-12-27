@@ -71,8 +71,8 @@ object Sonidos {
                 ARCHIVO -> {
                     if (archivo.isBlank()) avisar() else reproducirUri(contexto, Uri.parse(archivo), ::avisar)
                 }
-                CASIO -> reproducirUri(contexto, Uri.fromFile(grabacion(contexto, SonidosGrabados.BIP_CASIO, "bip_casio.ogg")), ::avisar)
-                CUCU -> reproducirUri(contexto, Uri.fromFile(grabacion(contexto, SonidosGrabados.CUCU_RELOJ, "cucu_reloj.ogg")), ::avisar)
+                CASIO -> reproducirUri(contexto, Uri.fromFile(grabacion(contexto, SonidosGrabados.BIP_CASIO, "bip_casio")), ::avisar)
+                CUCU -> reproducirUri(contexto, Uri.fromFile(grabacion(contexto, SonidosGrabados.CUCU_RELOJ, "cucu_reloj")), ::avisar)
                 else -> reproducirTono(::avisar)
             }
         } catch (e: Exception) {
@@ -82,10 +82,13 @@ object Sonidos {
 
     /**
      * Las grabaciones viajan en el código como texto codificado. Aquí se
-     * convierten en un archivo de audio en la caché, una sola vez.
+     * convierten en un archivo de audio en la caché. El nombre lleva la huella
+     * del contenido: si el sonido cambia, cambia el nombre y se escribe el
+     * nuevo; si no cambia, se reusa el que ya está.
      */
     private fun grabacion(contexto: Context, texto: String, nombre: String): File {
-        val archivo = File(contexto.cacheDir, nombre)
+        val huella = texto.hashCode().toUInt().toString(16)
+        val archivo = File(contexto.cacheDir, "$nombre-$huella.ogg")
         if (archivo.length() == 0L) {
             archivo.writeBytes(Base64.decode(texto, Base64.DEFAULT))
         }
