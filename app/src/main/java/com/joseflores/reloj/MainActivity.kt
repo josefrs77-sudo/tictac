@@ -486,7 +486,7 @@ fun PantallaAjustes(
         Fila("Volver", modificador = Modifier.testTag("boton_volver"), alTocar = alVolver)
         Spacer(Modifier.height(12.dp))
         Text(
-            text = "Tictac 0.5.1",
+            text = "Tictac 0.5.2",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(bottom = 16.dp)
